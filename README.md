@@ -126,7 +126,8 @@ packages/
 ├── cli/      # `lyceum` — commander CLI + pi-tui TUI (published as @androff/tutor-ai)
 ├── core/     # spoiler-gated tools: run_tests, read_file, grep
 ├── llms/     # provider gateway (openai / openrouter / ollama)
-└── shared/   # course-layout resolver, module types, spoiler checks
+├── shared/   # course-layout resolver, module types, spoiler checks
+└── web/      # React + Vite landing page (`bun run dev` in packages/web)
 ```
 
 ## Development

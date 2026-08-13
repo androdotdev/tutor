@@ -1,7 +1,6 @@
 # Lyceum TUI redesign — plan
 
-Status: Phases 0–3 **done** (verified, released in 0.3.6); Phase 4 **deferred** —
-the web landing page remains a plan, not part of this release cycle.
+Status: Phases 0–4 **done** (verified; Phases 0–3 released in 0.3.6–0.3.7).
 
 Release process: feature commits land per phase, **no version bump or tag until
 the final push** — one `release(cli): bump to <version>` commit + tag at the end
@@ -250,31 +249,32 @@ Acceptance met: `/new make a docker course` runs the full pipeline with live
 logs; clarifying questions answered in the input line; Esc interrupts a stage;
 failures resume on re-run; the terminal stays interactive the whole time.
 
-### Phase 4 — Web landing page (`packages/web`) ⏸ deferred
+### Phase 4 — Web landing page (`packages/web`) ✅ done
 
-Not in this release cycle. The web landing page stays a plan; the release
-through Phase 3 ships first.
+Files: `packages/web/` (`index.html`, `style.css`, `src/` (React components),
+`vite.config.ts`, `package.json`), `docs/tui-redesign.md` pointer, README
+monorepo layout.
 
-A local draft of the page (plain `index.html` + `style.css` + `app.js`, no
-build step) already exists at `.draft/web/` (gitignored, not committed). When
-Phase 4 resumes: finish the draft, then publish it with the `relay` CLI
-(`relay publish` — needs `POST_API_KEY` configured first).
+Built:
 
-Files: new `packages/web/` (index.html + server), root `package.json` (workspace
-entry), `docs/tui-redesign.md` pointer.
-
-1. New bun workspace package `packages/web`: a **static landing page only** —
-   no app logic, no course browser, no backend, no framework/build step. Plain
-   `index.html` + minimal CSS, plus a tiny `Bun.serve` static file server
-   (`bun run dev` → localhost).
-2. Content: what lyceum is (Socratic self-learning tutor, TUI over courses),
-   how to run it (`lyceum run`, `lyceum new`), where docs live. Ties to the
-   product the TUI ships.
-3. Explicit non-goals: no signup/auth, no course hosting, no interactive
+1. New bun workspace package `packages/web` (picked up by the existing
+   `packages/*` glob — no root `package.json` change needed): a **React + Vite
+   landing page** — no course browser, no backend, no routing. `index.html` +
+   `style.css` + a small `src/` of components; the terminal mock types out a
+   Socratic exchange on a loop, the install button copies to the clipboard;
+   respects `prefers-reduced-motion`. Dev is `vite` (`bun run dev` →
+   localhost:3000), build is `vite build` → `dist/`.
+2. Content follows the user's PostHTML draft (`posthtml.vercel.app` share):
+   what lyceum is (Socratic self-learning tutor, TUI over courses), how to run
+   it — install, `mkdir` + `cd`, then `/new` **inside** the TUI — plus the
+   feature grid, CLI table, and docs links. Ties to the product the TUI ships.
+3. Explicit non-goals held: no signup/auth, no course hosting, no interactive
    playground, no tracking — landing page is the whole package.
 
-Acceptance: `bun run dev` in `packages/web` serves the page; the landing page
-renders with zero runtime dependencies.
+Verified: `bun run dev` in `packages/web` serves the page (200); `bun run
+build` produces `dist/`; `bun run typecheck` / `bun run lint` clean.
+Publishing via the `relay` CLI (`relay publish` — needs `POST_API_KEY`
+configured first) remains a separate, manual step outside this repo.
 
 ## Non-goals (explicit)
 
