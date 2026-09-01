@@ -13,9 +13,23 @@ import type { ModuleDesc } from "@tutor/shared";
 import type { TutorSession, TutorRuntimeEvent } from "@tutor/agents";
 import type { ProviderSelection } from "@tutor/llms";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { markdownTheme, selectTheme, style } from "./theme";
 import { BuildRunner } from "./build";
 import { openTreeOverlay, rewindHistoryFile } from "./tree";
+
+function formatVerboseError(err: unknown): string {
+  const base = err instanceof Error ? err : new Error(String(err));
+  const msg = base.message.trim();
+  // Provider enrichment already embeds ` — label model @ base · HTTP 500 · body · request-id` — keep it whole,
+  // but keep the status line readable: trim to ~300 chars and point at the log.
+  const logHint = (() => {
+    const baseDir = process.env.XDG_STATE_HOME?.trim() || join(homedir(), ".local", "state");
+    return join(baseDir, "lyceum", "logs", "chat.log");
+  })();
+  const full = `${msg} — log: ${logHint}`;
+  return full.length > 420 ? `${full.slice(0, 420)}…` : full;
+}
 
 export interface LyceumAppOptions {
   courseRoot: string;
@@ -243,7 +257,7 @@ export class SessionView extends Container {
         break;
       case "run-failed":
         this.transcript.dropLive();
-        this.status.setText(style.red(`coach run failed — press Enter to retry (${event.error.message})`));
+        this.status.setText(style.red(`coach run failed — ${formatVerboseError(event.error)} — Enter to retry`));
         break;
       case "tool-started":
         if (event.toolName === "run_tests") {
@@ -279,7 +293,7 @@ export class SessionView extends Container {
       // genuinely failed runs, which surface as an error note below.
       await this.session.ask(text);
     } catch (err) {
-      this.transcript.add({ who: "note", text: `coach error: ${(err as Error).message}` });
+      this.transcript.add({ who: "note", text: `coach error: ${formatVerboseError(err)}` });
     } finally {
       this.busy = false;
       this.setIdleStatus();

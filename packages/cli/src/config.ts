@@ -27,6 +27,17 @@ export function configDir(): string {
   return join(base, "lyceum");
 }
 
+/** XDG state home for lyceum: $XDG_STATE_HOME/lyceum, else ~/.local/state/lyceum. */
+export function stateDir(): string {
+  const base = process.env.XDG_STATE_HOME?.trim() || join(homedir(), ".local", "state");
+  return join(base, "lyceum");
+}
+
+/** Log file for `lyceum run` chat sessions — `$XDG_STATE_HOME/lyceum/logs/chat.log`. */
+export function chatLogPath(): string {
+  return join(stateDir(), "logs", "chat.log");
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }

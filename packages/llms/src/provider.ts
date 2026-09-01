@@ -90,13 +90,78 @@ export function buildStreamFn(
     const signal = options?.signal
       ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
       : AbortSignal.timeout(timeoutMs);
-    return openaiCompletionsStream(model as Model<"openai-completions">, context, {
-      ...options,
-      // Keyless local endpoints (Ollama, llama.cpp) still need SOMETHING in
-      // the key slot: pi's stream throws "No API key for provider" otherwise.
-      // "unused" is pi's own convention for header-authed providers.
-      apiKey: sel.apiKey ?? "unused",
-      signal,
-    });
+    let raw: AssistantMessageEventStream;
+    try {
+      raw = openaiCompletionsStream(model as Model<"openai-completions">, context, {
+        ...options,
+        apiKey: sel.apiKey ?? "unused",
+        signal,
+      });
+    } catch (err) {
+      throw enrichStreamError(err, sel);
+    }
+    // Preserve the stream's extra surface (e.g. `.result()` used in tests) by proxying
+    // everything and only wrapping the async iteration to enrich HTTP errors.
+    const wrapped = new Proxy(raw as object, {
+      get(target, prop, receiver) {
+        if (prop === Symbol.asyncIterator) {
+          const orig = (target as Record<symbol, unknown>)[prop] as (() => AsyncIterator<unknown>) | undefined;
+          if (typeof orig !== "function") return orig;
+          return async function* () {
+            try {
+              for await (const ev of { [Symbol.asyncIterator]: orig.bind(target) } as AsyncIterable<unknown>) {
+                yield ev as never;
+              }
+            } catch (err) {
+              throw enrichStreamError(err, sel);
+            }
+          } as unknown as () => AsyncIterator<unknown>;
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    }) as AssistantMessageEventStream;
+    return wrapped;
   };
+}
+
+function enrichStreamError(err: unknown, sel: ProviderSelection): Error {
+  const base = err instanceof Error ? err : new Error(String(err));
+  const anyErr = base as unknown as Record<string, unknown>;
+  const cause = (anyErr.cause as Record<string, unknown> | undefined) ?? anyErr;
+  const status =
+    (cause["status"] as number | undefined) ??
+    (cause["statusCode"] as number | undefined) ??
+    (anyErr["status"] as number | undefined) ??
+    (anyErr["statusCode"] as number | undefined);
+  const rawBody = (cause["body"] as unknown) ?? (cause["responseBody"] as unknown) ?? (anyErr["body"] as unknown);
+  let snippet = "";
+  if (typeof rawBody === "string" && rawBody.trim()) snippet = rawBody.trim().slice(0, 1400);
+  else if (rawBody != null) {
+    try {
+      snippet = JSON.stringify(rawBody).slice(0, 1400);
+    } catch {
+      snippet = String(rawBody).slice(0, 1400);
+    }
+  } else if (typeof (cause["responseText"] as unknown) === "string") {
+    snippet = (cause["responseText"] as string).slice(0, 1400);
+  }
+  // Common pi-ai fetch errors embed the body in the message after a colon — surface it even when structured fields are absent.
+  if (!snippet && typeof base.message === "string" && base.message.includes("{")) {
+    const brace = base.message.indexOf("{");
+    snippet = base.message.slice(brace).slice(0, 1400);
+  }
+  const requestId =
+    (cause["requestId"] as string | undefined) ??
+    ((cause["headers"] as Record<string, string> | undefined)?.["x-request-id"] as string | undefined) ??
+    ((cause["headers"] as Record<string, string> | undefined)?.["x-requestId"] as string | undefined);
+  const parts = [`${sel.label} ${sel.modelId} @ ${sel.baseUrl}`];
+  if (status) parts.push(`HTTP ${status}`);
+  if (snippet) parts.push(snippet);
+  if (requestId) parts.push(`request-id ${requestId}`);
+  // Timeout is already signalled via AbortSignal; keep its name for grep-ability.
+  if (base.name === "TimeoutError" || base.name === "AbortError") parts.push(base.name);
+  const msg = `${base.message} — ${parts.join(" · ")}`;
+  const out = new Error(msg, { cause: base });
+  (out as unknown as Record<string, unknown>)["status"] = status;
+  return out;
 }

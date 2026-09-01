@@ -1,9 +1,12 @@
 import { Key, matchesKey, ProcessTerminal, Text, TUI } from "@oh-my-pi/pi-tui";
+import { appendFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ModuleDesc } from "@tutor/shared";
 import { resolveCourse } from "@tutor/shared";
 import { resolveProvider } from "@tutor/llms";
 import { createTutorSession } from "@tutor/agents";
+import { fileLogger } from "@tutor/agents";
+import { chatLogPath } from "../config";
 import type { UserConfig } from "../config";
 import { LyceumApp } from "./App";
 
@@ -35,10 +38,8 @@ export async function runTui(
     initialModule,
     initialView: opts?.home ? "home" : "picker",
     makeSession: (module) => {
-      // Only reachable from the picker/chat paths, which require a provider;
-      // home (no provider) never opens a session.
       if (!provider) throw new Error("no LLM provider configured");
-      return createTutorSession({
+      const session = createTutorSession({
         courseRoot,
         modules,
         module,
@@ -47,6 +48,30 @@ export async function runTui(
         skillsDir: userConfig.skillsDir,
         historyFile: join(courseRoot, "session", `${module.id}.json`),
       });
+      // Chat observability: every `/run` turn is appended to
+      // `$XDG_STATE_HOME/lyceum/logs/chat.log` (or ~/.local/state/lyceum/logs/chat.log).
+      // Best-effort — a log failure never breaks the chat.
+      try {
+        const logPath = chatLogPath();
+        // Rotate the global chat log if it has grown too large (keep it bounded).
+        try {
+          const st = statSync(logPath);
+          if (st.size > 5 * 1024 * 1024) writeFileSync(logPath, "");
+        } catch {
+          /* missing file — will be created by fileLogger */
+        }
+        const header = `\n=== ${new Date().toISOString()} run ${module.id} ${courseRoot} provider=${provider.label} model=${provider.modelId} ===\n`;
+        const logger = fileLogger(logPath);
+        try {
+          appendFileSync(logPath, header);
+        } catch {
+          /* header is best-effort */
+        }
+        session.subscribe(logger);
+      } catch {
+        /* logger setup is best-effort */
+      }
+      return session;
     },
     onQuit: quit,
   });
