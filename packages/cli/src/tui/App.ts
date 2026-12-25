@@ -49,9 +49,9 @@ export interface LyceumAppOptions {
   makeSession: (module: ModuleDesc) => TutorSession;
   /** Open a session immediately instead of the module picker. */
   initialModule?: ModuleDesc;
-  /** Bare `lyceum` opens the home command surface; `lyceum run` keeps the picker. */
+  /** Bare `lyceum` opens the home command surface; `--voice` opens the picker. */
   initialView?: "home" | "picker";
-  /** Speak tutor replies aloud via Sarvam TTS (`lyceum run --voice`). */
+  /** Speak tutor replies aloud via Sarvam TTS (`--voice`). */
   voice?: boolean;
   /** Resolved Sarvam TTS settings (config + env) for --voice. */
   voiceOptions?: SpeechOptions;
@@ -476,15 +476,22 @@ export function runHomeCommand(
   switch (name) {
     case "/list":
       if (!ctx.modules.length) {
-        return ["no modules found — cd into a course"];
+        return ["no modules found — /new <course name> builds a course here"];
       }
-      return ["modules:", ...ctx.modules.map((m) => `  ${m.id} — ${m.title} (${m.layout} · ${m.moduleDir})`)];
+      return [
+        "modules:",
+        ...ctx.modules.map((m) => `  ${m.id} — ${m.title} (${m.layout} · ${m.moduleDir})`),
+        "open one: lyceum <module>",
+      ];
     case "/provider": {
       const p = ctx.provider;
       return p ? [`provider: ${p.label} · ${p.modelId} · ${p.baseUrl}`] : ["provider: none configured — set OPENAI_API_KEY or OLLAMA_HOST"];
     }
     case "/help":
-      return ["commands: /list — course modules · /provider — resolved LLM · /new — build a course · /help — this list"];
+      return [
+        "commands: /new — build a course · /list — course modules · /provider — resolved LLM · /help — this list",
+        "open a module: lyceum <module>",
+      ];
     default:
       return [`unknown command: ${name} — try /help`];
   }
@@ -538,7 +545,7 @@ export class HomeView extends Container {
 
     this.transcript.add({
       who: "note",
-      text: "lyceum — Socratic self-learning coach. /new builds a course here · /list browses modules · /help lists commands · `lyceum run` opens a module session.",
+      text: "lyceum — Socratic self-learning coach. /new builds a course here · /list shows module ids · /provider shows the LLM · /help lists commands · `lyceum <module>` opens a session.",
     });
     this.status.setText(style.dim("home — /list · /provider · /new · /help · Esc quits"));
   }
@@ -577,7 +584,7 @@ export class HomeView extends Container {
     } else {
       this.transcript.add({
         who: "note",
-        text: "home has no chat — `lyceum run` opens a module session (type /help)",
+        text: "home has no chat — `lyceum <module>` opens a module session (type /help)",
       });
     }
     this.tui.requestRender();

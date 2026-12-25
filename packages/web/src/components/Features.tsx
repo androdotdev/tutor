@@ -26,7 +26,7 @@ export default function Features() {
           </article>
           <article>
             <h3>▸ Courses, generated whole</h3>
-            <p><code>lyceum new "make a docker course"</code> clarifies, researches, plans, and authors every module — checkpointed, resumable, verified.</p>
+            <p><code>/new make a docker course</code> inside the TUI clarifies, researches, plans, and authors every module — checkpointed, resumable, verified.</p>
           </article>
         </div>
       </div>

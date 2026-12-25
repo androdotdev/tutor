@@ -13,7 +13,7 @@ export default function Cli() {
             <tr><td><code>/tree</code></td><td>rewind a session to any earlier turn — the coach forgets what came after</td></tr>
             <tr><td><code>/list</code></td><td>browse the modules in the current course</td></tr>
             <tr><td><code>/provider</code></td><td>show the resolved LLM provider (never the key)</td></tr>
-            <tr><td><code>lyceum run</code></td><td>pick a module and chat with its coach</td></tr>
+            <tr><td><code>lyceum [module]</code></td><td>open the TUI home, or jump straight into a module session</td></tr>
           </tbody>
         </table>
       </div>

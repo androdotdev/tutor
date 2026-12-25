@@ -31,22 +31,26 @@ agent loop.
   coaching instructions, and on-demand skills (see Configuration).
 - **Provider-agnostic** — OpenAI-compatible endpoints, OpenRouter, Ollama; env
   vars or config file.
-- **Course generation** — `lyceum new "<prompt>"` runs a full pipeline:
-  clarifying questions, web research, a prerequisite-ordered curriculum plan,
-  then per-module authoring with an AI agent — checkpointed, resumable, and
-  verified (a module only counts as drafted once its README, exercise stub,
-  and test grader actually land under `modules/<dir>/`).
+- **Course generation** — `/new <course name>` inside the TUI runs a full
+  pipeline: clarifying questions, web research, a prerequisite-ordered
+  curriculum plan, then per-module authoring with an AI agent — checkpointed,
+  resumable, and verified (a module only counts as drafted once its README,
+  exercise stub, and test grader actually land under `modules/<dir>/`).
 
 ## Quick start
 
 ```sh
 npm install -g @androff/tutor-ai
-cd /path/to/course
+mkdir my-course && cd my-course
 lyceum
 ```
 
-Inside the TUI: pick a module, ask about the exercise, let the coach run the
-tests. `Esc` stops a run, `Ctrl+R` toggles microphone input, `Ctrl+C` quits.
+Bare `lyceum` opens the TUI home command surface. From there `/new <course name>`
+builds a course; once modules exist, `lyceum <module>` opens a session (or
+`lyceum --voice` opens the module picker with spoken replies). Inside a
+session: ask about the exercise, let the coach run the tests, `/tree` rewinds,
+`Ctrl+R` (or `/mic`) toggles microphone input, `Esc` stops a run, `Ctrl+C`
+quits.
 
 ## Course layout
 
@@ -70,26 +74,39 @@ course/
 └── PROGRESS.md           # Learn-in-Public progress notes (optional)
 ```
 
-Generate a full course from a name with `lyceum new <course-name> [--dir <path>]`
-— every positional word is part of the name (no quoting needed), then the
-pipeline clarifies, researches, plans, and authors every module (see the CLI
-reference).
+Generate a full course from inside the TUI with `/new <course name>` — the
+pipeline clarifies, researches, plans, and authors every module. The hidden
+`lyceum new <course-name>` CLI command remains available for scripts.
 
-## CLI
+## TUI-first CLI
+
+Interactive work lives in the TUI and its slash commands; the CLI is just the
+launcher plus one-shot config/voice utilities.
 
 | Command | Description |
 | --- | --- |
-| `lyceum` / `lyceum run [module]` | Open the Socratic TUI (optionally straight into a module) |
-| `lyceum new <course-name> [--dir <path>]` | Generate a course: clarify → research → plan → author every module |
-| `lyceum run --voice` | Tutor session that speaks replies aloud (Sarvam Bulbul TTS) |
+| `lyceum` | Open the TUI home surface (`/new`, `/list`, `/provider`, `/help`) |
+| `lyceum <module>` | Open the TUI straight into a module session |
+| `lyceum --voice` | Open the module picker and speak replies (Sarvam Bulbul TTS) |
+| `lyceum setup` | Write the user config to the XDG config dir (interactive) |
 | `lyceum speak <text>` | Standalone Sarvam TTS playback (needs `SARVAM_API_KEY`) |
 | `lyceum transcribe <file>` | Transcribe an audio file with Sarvam Saaras STT |
 | `lyceum listen [--seconds <n>]` | Record a short microphone clip and transcribe it (Saaras STT) |
-| `lyceum list` | List the course modules |
-| `lyceum setup` | Write the user config to the XDG config dir (interactive) |
-| `lyceum provider` | Show the resolved LLM provider |
 
-See [packages/cli/README.md](packages/cli/README.md) for the full CLI reference
+TUI slash commands:
+
+| Command | Description |
+| --- | --- |
+| `/new <course name>` | Build a course: clarify → research → plan → author every module |
+| `/list` | Show course module ids |
+| `/provider` | Show the resolved LLM provider (never the key) |
+| `/help` | List home commands |
+| `/tree` | Rewind a session to any earlier turn |
+| `/mic` | Start / stop microphone input (same as `Ctrl+R`) |
+
+Old CLI commands `new`, `run`, `list`, and `provider` still work for scripts
+but are hidden from `lyceum --help`. See
+[packages/cli/README.md](packages/cli/README.md) for the full CLI reference
 (commands, environment variables, config layout, TUI keys).
 
 ## Configuration
@@ -148,7 +165,7 @@ Requires Bun >= 1.3.14.
 
 ```sh
 bun install
-bun test            # 157 tests: planner, course-builder, author, spoiler gates, provider, history, TTS/STT, TUI
+bun test            # 159 tests: planner, course-builder, author, spoiler gates, provider, history, TTS/STT, TUI
 bun run typecheck   # tsc --noEmit (typescript 6.0.3, strict)
 bun run lint        # eslint packages
 bun run smoke       # live agent-loop smoke against a mock SSE server

@@ -27,7 +27,13 @@ import { runSetup } from "./setup";
 // the repo (packages/cli/) and in the installed npm package (dist/).
 const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
 
-const ENV_HELP = `env:
+const HELP_FOOTER = `TUI (bare \`lyceum\` opens the command surface):
+  /new <course name>        build a course (clarify → research → plan → author)
+  /list /provider /help     modules · resolved LLM · slash commands
+  /tree /mic (Ctrl+R)       rewind a session · voice input (Saaras STT)
+  Esc stop/cancel/back · Ctrl+C quits · --voice speaks replies (Bulbul TTS)
+
+env:
   OPENAI_API_KEY / OPENAI_BASE_URL   (or OLLAMA_HOST)  — the coach's brain
   TUTOR_MODEL                       — model override
   SARVAM_API_KEY                    — Sarvam TTS (Bulbul) + STT (Saaras)
@@ -58,8 +64,8 @@ async function loadCourse(): Promise<{ courseRoot: string; modules: ModuleDesc[]
 
 async function launchTui(moduleArg?: string, opts?: { home?: boolean; voice?: boolean }): Promise<void> {
   // Home works in ANY folder — including a fresh course-building folder with
-  // no modules/ yet (the /new pipeline creates it). Only `run` (picker/chat)
-  // and direct module sessions require a resolved course root.
+  // no modules/ yet (the /new pipeline creates it). The picker (`--voice`
+  // without a module) and direct module sessions require a resolved course.
   const courseRoot = findCourseRoot(process.cwd()) ?? (opts?.home ? process.cwd() : null);
   if (!courseRoot) {
     throw new CliError("no course root found (no lyceum.yaml or ./modules directory). cd into the course.");
@@ -74,28 +80,27 @@ async function launchTui(moduleArg?: string, opts?: { home?: boolean; voice?: bo
     initial = m;
   }
   // Dynamic import keeps pi-tui (and its native terminal addon) out of the
-  // headless commands (list/test/new/provider) and out of the tsup entry
-  // graph; static import would pull the terminal stack into every invocation.
+  // headless commands (setup/voice tools + hidden compatibility commands) and
+  // out of the tsup entry graph; a static import would pull the terminal stack
+  // into every invocation.
   const { runTui } = await import("./tui/main");
   await runTui(courseRoot, initial, loadUserConfig(), { home: opts?.home, voice: opts?.voice });
 }
 
 const program = new Command("lyceum")
   .description("Socratic tutor & author for self-learning courses")
-  .usage("[command] [options]")
-  .addHelpText("after", `\n${ENV_HELP}`)
-  .allowExcessArguments(true)
+  .usage("[module] [options]")
+  .argument("[module]", "module id, directory, or title to open directly (omit for the TUI home)")
+  .option("--voice", "speak the tutor's replies aloud (Sarvam TTS; needs SARVAM_API_KEY)")
+  .addHelpText("after", `\n${HELP_FOOTER}`)
   .exitOverride();
 
-// Bare `lyceum` opens the home command surface; `lyceum run` keeps the module
-// picker + chat. Tokens that match no subcommand land in program.args, so
-// reject them as unknown commands (commander's default would say "too many
-// arguments").
-program.action(() => {
-  if (program.args.length > 0) {
-    throw new CliError(`unknown command "${String(program.args[0])}"`);
-  }
-  return launchTui(undefined, { home: true });
+// TUI-first: bare `lyceum` opens the home command surface; `lyceum <module>`
+// jumps straight into a session. With `--voice` and no module, open the module
+// picker (the flag only matters once a session exists).
+program.action((moduleArg: string | undefined, opts: { voice?: boolean }) => {
+  const home = !moduleArg && !opts.voice;
+  return launchTui(moduleArg, { home, voice: opts.voice });
 });
 
 /** Append mode: author ONE module by title (find-or-create). Old add/draft logic. */
@@ -139,8 +144,10 @@ function printBuildSummary(result: BuildCourseResult, total: number): void {
   for (const f of result.failed) console.log(`  failed: ${f.title} — ${f.error}`);
 }
 
+// Hidden compatibility command: interactive course building now lives in the
+// TUI (`/new`); kept for scripts and advanced flags.
 program
-  .command("new")
+  .command("new", { hidden: true })
   .description("generate a course from a course name: clarify → research → plan → author every module")
   .argument("[course...]", "course name — every word is the name, no quotes needed, e.g. make a docker course (a module title in append mode)")
   .option("--dir <path>", "course directory (default: current directory)")
@@ -240,8 +247,9 @@ program
     },
   );
 
+// Hidden compatibility alias for the old `lyceum run [module]` entry point.
 program
-  .command("run")
+  .command("run", { hidden: true })
   .description("launch the Socratic TUI")
   .argument("[module]", "module id, directory, or title to open directly")
   .option("--voice", "speak the tutor's replies aloud (Sarvam TTS; needs SARVAM_API_KEY)")
@@ -334,8 +342,9 @@ program
     },
   );
 
+// Hidden compatibility command: `/list` in the TUI is canonical.
 program
-  .command("list")
+  .command("list", { hidden: true })
   .description("list the course modules")
   .action(async () => {
     const { modules } = await loadCourse();
@@ -344,8 +353,9 @@ program
     }
   });
 
+// Hidden compatibility command: `/provider` in the TUI is canonical.
 program
-  .command("provider")
+  .command("provider", { hidden: true })
   .description("show the resolved LLM provider")
   .action(() => {
     const p = resolveProvider(loadUserConfig().provider);

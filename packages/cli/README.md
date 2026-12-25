@@ -14,23 +14,41 @@ npm install -g @androff/tutor-ai
 
 Requires Bun >= 1.3.14 at runtime (the bundled binary is a Bun script).
 
-## Commands
+## TUI-first commands
 
-### `lyceum run [module]`
+`lyceum` is a TUI-first tool. Interactive work lives in the TUI and its slash
+commands; the CLI only launches the TUI, writes config, and runs one-shot voice
+utilities.
 
-Open the Socratic TUI. With no argument you get the module picker; pass a
-module id, directory, or title to jump straight into a session. Bare `lyceum`
-opens the home surface. Add `--voice` to speak each tutor reply aloud with
-Sarvam Bulbul TTS (requires `SARVAM_API_KEY`).
+### `lyceum [module]`
+
+Open the Socratic TUI:
+
+- bare `lyceum` opens the **home command surface** (works in an empty folder so
+  `/new` can build a course there)
+- `lyceum <module>` jumps straight into that module's session (module id,
+  directory, or title)
+- add `--voice` to speak each tutor reply aloud with Sarvam Bulbul TTS
+  (requires `SARVAM_API_KEY`); `lyceum --voice` opens the module picker
+
+TUI commands:
+
+| Command | Action |
+| --- | --- |
+| `/new <course name>` | Build a course: clarify → research → plan → author every module (interactive, resumable) |
+| `/list` | Show course module ids |
+| `/provider` | Show the resolved LLM provider (never the key) |
+| `/help` | List home commands |
+| `/tree` | Rewind a session to any earlier turn |
+| `/mic` | Start / stop microphone input (Sarvam Saaras STT) |
 
 TUI keys:
 
 | Key | Action |
 | --- | --- |
-| Up / Down, Enter | Pick a module |
+| Up / Down, Enter | Pick a module (module picker) |
 | Enter | Send the input line (or stop recording while the mic is live) |
 | Ctrl+R | Start / stop microphone input (Sarvam Saaras STT) |
-| `/mic` | Same as Ctrl+R, from the input line |
 | Esc | Stop the in-flight run, cancel recording, or go back |
 | Ctrl+C | Quit |
 
@@ -38,6 +56,89 @@ While the coach is working, the streaming answer renders incrementally and the
 transcript lives in native terminal scrollback (use your terminal/tmux scroll
 for history). Microphone captures are capped at 30 seconds (the REST API
 limit); a completed transcript is sent as your next message automatically.
+
+### `lyceum setup`
+
+Interactively write the user config to the XDG config dir
+(`$XDG_CONFIG_HOME/lyceum/config.json`, default `~/.config/lyceum/config.json`):
+API key, base URL, model, and an optional Sarvam API key for Bulbul TTS +
+Saaras STT.
+Current values are shown as defaults, so re-running updates in place;
+`system-prompt.md` is a separate file and is untouched.
+Use `/provider` in the TUI (or the hidden `lyceum provider` command) afterwards
+to see the resolved result — remember env vars (`OPENAI_API_KEY`,
+`OPENAI_BASE_URL`, `TUTOR_MODEL`, `OLLAMA_HOST`) still win over the config file.
+
+### `lyceum speak <text>`
+
+Speak text aloud via Sarvam Bulbul TTS (standalone check for `--voice`).
+Requires `SARVAM_API_KEY`. Options: `--lang <code>` (BCP-47, default
+`SARVAM_TTS_LANGUAGE` or `en-IN`), `--speaker <name>`, `--model <name>`.
+Long text is chunked to the API limit and played with the OS audio player
+(ffplay/mpv/paplay/pw-play/aplay on Linux, afplay on macOS).
+
+### `lyceum transcribe <file>`
+
+Transcribe an audio file with Sarvam Saaras STT (requires `SARVAM_API_KEY`).
+Accepts wav/mp3/ogg/flac/m4a/webm/etc., up to 30 seconds per REST request.
+Options: `--lang <code>` (BCP-47; omitted → auto-detect),
+`--model <name>` (default `SARVAM_STT_MODEL` or `saaras:v4`),
+`--mode <mode>` (`transcribe`, `translate`, `verbatim`, `translit`, `codemix`).
+Prints the transcript.
+
+### `lyceum listen [--seconds <n>]`
+
+Record a short clip from the microphone and transcribe it with Saaras STT.
+`--seconds` defaults to 8 and is clamped to 1–30. Uses whichever OS recorder is
+available (`arecord`/`parec`/`pw-record`/`ffmpeg` on Linux, `ffmpeg`/`rec` on
+macOS, `ffmpeg` on Windows). Also accepts `--lang`, `--model`, and `--mode`.
+
+## Environment variables
+
+| Env var | Meaning |
+| --- | --- |
+| `OPENAI_API_KEY` | API key |
+| `OPENAI_BASE_URL` | Base URL for an OpenAI-compatible endpoint |
+| `TUTOR_MODEL` | Model id (default `gpt-4o-mini`, or `openrouter/free` on OpenRouter) |
+| `OLLAMA_HOST` | Ollama endpoint — implies the Ollama provider |
+| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS and Saaras STT |
+| `SARVAM_TTS_MODEL` | Optional TTS model override (default `bulbul:v3`) |
+| `SARVAM_TTS_SPEAKER` | Optional Bulbul speaker name |
+| `SARVAM_TTS_LANGUAGE` | Optional BCP-47 language code (default `en-IN`) |
+| `SARVAM_STT_MODEL` | Optional STT model override (default `saaras:v4`) |
+| `SARVAM_STT_MODE` | Optional mode: `transcribe` (default), `translate`, `verbatim`, `translit`, `codemix` |
+| `SARVAM_STT_LANGUAGE` | Optional BCP-47 language code (omitted → auto-detect) |
+| `XDG_CONFIG_HOME` | Config base dir (default `~/.config`) |
+
+Environment variables always win over the config file, key by key.
+
+## Per-user config (`~/.config/lyceum/`)
+
+```
+lyceum/
+├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode, sttModel, sttLanguageCode, sttMode } }
+├── system-prompt.md   # coaching instructions appended to the policy (8 KB cap)
+└── skills/            # *.md skills, loaded on demand via list_skills / get_skill
+```
+
+`config.json` example:
+
+```json
+{
+  "provider": { "apiKey": "sk-...", "baseUrl": "http://127.0.0.1:11434/v1", "model": "llama3.2" },
+  "voice": {
+    "apiKey": "sk_sarvam_...",
+    "languageCode": "en-IN",
+    "sttModel": "saaras:v4",
+    "sttMode": "transcribe"
+  }
+}
+```
+
+## Hidden compatibility commands
+
+These older CLI commands still work for scripts and headless runs, but are
+hidden from `lyceum --help` because the TUI slash commands are canonical.
 
 ### `lyceum new <course-name> [--dir <path>]`
 
@@ -98,97 +199,25 @@ directory that already has `modules/` appends one module with that title
 A non-zero exit reports how many modules failed. In append mode the joined
 prompt is the new module's title (`lyceum new Query params`).
 
+### `lyceum run [module]`
+
+Hidden compatibility alias for the old TUI entry point: opens the module picker
+without a module, or the module session directly. Accepts `--voice`.
+
 ### `lyceum list`
 
-List the course's modules (id, title, topic) and the course root. The course
-root is the nearest ancestor containing `lyceum.yaml` or `modules/`.
-
-### `lyceum speak <text>`
-
-Speak text aloud via Sarvam Bulbul TTS (standalone check for `--voice`).
-Requires `SARVAM_API_KEY`. Options: `--lang <code>` (BCP-47, default
-`SARVAM_TTS_LANGUAGE` or `en-IN`), `--speaker <name>`, `--model <name>`.
-Long text is chunked to the API limit and played with the OS audio player
-(ffplay/mpv/paplay/pw-play/aplay on Linux, afplay on macOS).
-
-### `lyceum transcribe <file>`
-
-Transcribe an audio file with Sarvam Saaras STT (requires `SARVAM_API_KEY`).
-Accepts wav/mp3/ogg/flac/m4a/webm/etc., up to 30 seconds per REST request.
-Options: `--lang <code>` (BCP-47; omitted → auto-detect),
-`--model <name>` (default `SARVAM_STT_MODEL` or `saaras:v4`),
-`--mode <mode>` (`transcribe`, `translate`, `verbatim`, `translit`, `codemix`).
-Prints the transcript.
-
-### `lyceum listen [--seconds <n>]`
-
-Record a short clip from the microphone and transcribe it with Saaras STT.
-`--seconds` defaults to 8 and is clamped to 1–30. Uses whichever OS recorder is
-available (`arecord`/`parec`/`pw-record`/`ffmpeg` on Linux, `ffmpeg`/`rec` on
-macOS, `ffmpeg` on Windows). Also accepts `--lang`, `--model`, and `--mode`.
-
-### `lyceum setup`
-
-Interactively write the user config to the XDG config dir
-(`$XDG_CONFIG_HOME/lyceum/config.json`, default `~/.config/lyceum/config.json`):
-API key, base URL, model, and an optional Sarvam API key for Bulbul TTS +
-Saaras STT.
-Current values are shown as defaults, so re-running updates in place;
-`system-prompt.md` is a separate file and is untouched.
-`lyceum provider` afterwards shows the resolved result — remember env vars
-(`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `TUTOR_MODEL`, `OLLAMA_HOST`) still win
-over the config file.
+List the course's modules (id, title, topic). The course root is the nearest
+ancestor containing `lyceum.yaml` or `modules/`.
 
 ### `lyceum provider`
 
 Print the resolved LLM provider (provider id, model, base URL) — useful for
 debugging config precedence.
 
-## Environment variables
-
-| Env var | Meaning |
-| --- | --- |
-| `OPENAI_API_KEY` | API key |
-| `OPENAI_BASE_URL` | Base URL for an OpenAI-compatible endpoint |
-| `TUTOR_MODEL` | Model id (default `gpt-4o-mini`, or `openrouter/free` on OpenRouter) |
-| `OLLAMA_HOST` | Ollama endpoint — implies the Ollama provider |
-| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS and Saaras STT |
-| `SARVAM_TTS_MODEL` | Optional TTS model override (default `bulbul:v3`) |
-| `SARVAM_TTS_SPEAKER` | Optional Bulbul speaker name |
-| `SARVAM_TTS_LANGUAGE` | Optional BCP-47 language code (default `en-IN`) |
-| `SARVAM_STT_MODEL` | Optional STT model override (default `saaras:v4`) |
-| `SARVAM_STT_MODE` | Optional mode: `transcribe` (default), `translate`, `verbatim`, `translit`, `codemix` |
-| `SARVAM_STT_LANGUAGE` | Optional BCP-47 language code (omitted → auto-detect) |
-| `XDG_CONFIG_HOME` | Config base dir (default `~/.config`) |
-
-Environment variables always win over the config file, key by key.
-
-## Per-user config (`~/.config/lyceum/`)
-
-```
-lyceum/
-├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode, sttModel, sttLanguageCode, sttMode } }
-├── system-prompt.md   # coaching instructions appended to the policy (8 KB cap)
-└── skills/            # *.md skills, loaded on demand via list_skills / get_skill
-```
-
-`config.json` example:
-
-```json
-{
-  "provider": { "apiKey": "sk-...", "baseUrl": "http://127.0.0.1:11434/v1", "model": "llama3.2" },
-  "voice": {
-    "apiKey": "sk_sarvam_...",
-    "languageCode": "en-IN",
-    "sttModel": "saaras:v4",
-    "sttMode": "transcribe"
-  }
-}
-```
-
 ## `.lyceum/` course-generation state
 
-`lyceum new` leaves three files under the course's `.lyceum/` (gitignore it):
+`/new` (or hidden `lyceum new`) leaves three files under the course's `.lyceum/`
+(gitignore it):
 
 | File | Written by | Contents |
 | --- | --- | --- |
