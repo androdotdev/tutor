@@ -1,6 +1,6 @@
 // XDG user config for lyceum: ~/.config/lyceum/ (or $XDG_CONFIG_HOME/lyceum).
 //
-//   config.json      { provider: { apiKey, baseUrl, model } }
+//   config.json      { provider: { apiKey, baseUrl, model }, voice: { apiKey, model, speaker, languageCode } }
 //   system-prompt.md coaching instructions appended to the teaching policy
 //   skills/*.md      skills the tutor can load on demand (lazy: names only
 //                    until get_skill is called; see list_skills/get_skill)
@@ -8,12 +8,31 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ProviderConfig } from "@tutor/llms";
+import type { SpeechOptions } from "@tutor/voice";
+
+export interface VoiceConfig {
+  apiKey?: string;
+  model?: string;
+  speaker?: string;
+  languageCode?: string;
+}
 
 export interface UserConfig {
   dir: string;
   provider: ProviderConfig;
+  voice: VoiceConfig;
   systemPrompt?: string;
   skillsDir: string;
+}
+
+/** Voice options for speak(): env vars win over config.json, key by key. */
+export function resolveVoiceOptions(config: UserConfig): SpeechOptions {
+  return {
+    apiKey: process.env.SARVAM_API_KEY?.trim() || config.voice.apiKey,
+    model: process.env.SARVAM_TTS_MODEL?.trim() || config.voice.model,
+    speaker: process.env.SARVAM_TTS_SPEAKER?.trim() || config.voice.speaker,
+    languageCode: process.env.SARVAM_TTS_LANGUAGE?.trim() || config.voice.languageCode,
+  };
 }
 
 /** Cap for the user's coaching prompt (`system-prompt.md`). */
@@ -49,6 +68,7 @@ export function loadUserConfig(): UserConfig {
   const dir = configDir();
 
   const provider: ProviderConfig = {};
+  const voice: VoiceConfig = {};
   try {
     const raw = readFileSync(join(dir, "config.json"), "utf8");
     const data: unknown = JSON.parse(raw);
@@ -56,6 +76,12 @@ export function loadUserConfig(): UserConfig {
       provider.apiKey = optionalString(data.provider.apiKey);
       provider.baseUrl = optionalString(data.provider.baseUrl);
       provider.model = optionalString(data.provider.model);
+    }
+    if (isRecord(data) && isRecord(data.voice)) {
+      voice.apiKey = optionalString(data.voice.apiKey);
+      voice.model = optionalString(data.voice.model);
+      voice.speaker = optionalString(data.voice.speaker);
+      voice.languageCode = optionalString(data.voice.languageCode);
     }
   } catch {
     // No config.json or invalid JSON: fall through with defaults.
@@ -72,5 +98,5 @@ export function loadUserConfig(): UserConfig {
     systemPrompt = `${systemPrompt.slice(0, MAX_PROMPT)}\n…(truncated)`;
   }
 
-  return { dir, provider, systemPrompt, skillsDir: join(dir, "skills") };
+  return { dir, provider, voice, systemPrompt, skillsDir: join(dir, "skills") };
 }

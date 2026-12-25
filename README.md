@@ -108,7 +108,7 @@ Per-user config lives in `~/.config/lyceum/` (or `$XDG_CONFIG_HOME/lyceum`):
 
 ```
 lyceum/
-├── config.json        # { "provider": { apiKey, baseUrl, model } }
+├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode } }
 ├── system-prompt.md   # coaching instructions (8 KB cap)
 └── skills/            # *.md skills, loaded on demand (list_skills / get_skill)
 ```

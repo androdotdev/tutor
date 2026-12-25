@@ -114,8 +114,9 @@ Long text is chunked to the API limit and played with the OS audio player
 
 Interactively write the user config to the XDG config dir
 (`$XDG_CONFIG_HOME/lyceum/config.json`, default `~/.config/lyceum/config.json`):
-API key, base URL, model. Current values are shown as defaults, so re-running
-updates in place; `system-prompt.md` is a separate file and is untouched.
+API key, base URL, model, and an optional Sarvam API key for Bulbul TTS.
+Current values are shown as defaults, so re-running updates in place;
+`system-prompt.md` is a separate file and is untouched.
 `lyceum provider` afterwards shows the resolved result — remember env vars
 (`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `TUTOR_MODEL`, `OLLAMA_HOST`) still win
 over the config file.
@@ -145,7 +146,7 @@ Environment variables always win over the config file, key by key.
 
 ```
 lyceum/
-├── config.json        # { "provider": { apiKey, baseUrl, model } }
+├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode } }
 ├── system-prompt.md   # coaching instructions appended to the policy (8 KB cap)
 └── skills/            # *.md skills, loaded on demand via list_skills / get_skill
 ```
@@ -154,7 +155,8 @@ lyceum/
 
 ```json
 {
-  "provider": { "apiKey": "sk-...", "baseUrl": "http://127.0.0.1:11434/v1", "model": "llama3.2" }
+  "provider": { "apiKey": "sk-...", "baseUrl": "http://127.0.0.1:11434/v1", "model": "llama3.2" },
+  "voice": { "apiKey": "sk_sarvam_...", "languageCode": "en-IN" }
 }
 ```
 

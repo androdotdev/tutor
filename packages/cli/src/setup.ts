@@ -21,6 +21,7 @@ export interface SetupResult {
 
 interface ExistingConfig {
   provider?: { apiKey?: string; baseUrl?: string; model?: string };
+  voice?: { apiKey?: string; model?: string; speaker?: string; languageCode?: string };
 }
 
 /** Bytes read but not yet consumed by a question (a pipe can deliver several lines at once). */
@@ -92,27 +93,37 @@ function loadExisting(): ExistingConfig {
 }
 
 /**
- * Prompt for apiKey / baseUrl / model and write config.json. Coaching prompts
- * live in system-prompt.md and are never duplicated into config.json.
+ * Prompt for apiKey / baseUrl / model / optional Sarvam key and write
+ * config.json. Coaching prompts live in system-prompt.md and are never
+ * duplicated into config.json.
  */
 export async function runSetup(): Promise<SetupResult> {
   const dir = configDir();
   const existing = loadExisting();
   const envKey = process.env.OPENAI_API_KEY;
   const envBase = process.env.OPENAI_BASE_URL;
+  const envSarvam = process.env.SARVAM_API_KEY;
 
   stdout.write(`lyceum setup — writes ${dir}/config.json (env vars win over config)\n`);
   const apiKey = await ask("API key", existing.provider?.apiKey ?? envKey);
   const baseUrl = await ask("Base URL", existing.provider?.baseUrl ?? envBase);
   const model = await ask("Model", existing.provider?.model);
+  const sarvamKey = await ask("Sarvam API key (optional, for Bulbul TTS)", existing.voice?.apiKey ?? envSarvam);
 
   const provider: Record<string, string> = {};
   if (apiKey) provider.apiKey = apiKey;
   if (baseUrl) provider.baseUrl = baseUrl;
   if (model) provider.model = model;
 
+  const voice: Record<string, string> = {};
+  if (sarvamKey) voice.apiKey = sarvamKey;
+  if (existing.voice?.model) voice.model = existing.voice.model;
+  if (existing.voice?.speaker) voice.speaker = existing.voice.speaker;
+  if (existing.voice?.languageCode) voice.languageCode = existing.voice.languageCode;
+
   const config: Record<string, unknown> = {};
   if (Object.keys(provider).length) config.provider = provider;
+  if (Object.keys(voice).length) config.voice = voice;
 
   mkdirSync(dir, { recursive: true });
   const path = join(dir, "config.json");

@@ -12,7 +12,7 @@ import {
 import type { ModuleDesc } from "@tutor/shared";
 import type { TutorSession, TutorRuntimeEvent } from "@tutor/agents";
 import type { ProviderSelection } from "@tutor/llms";
-import { speak } from "@tutor/voice";
+import { speak, type SpeechOptions } from "@tutor/voice";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { markdownTheme, selectTheme, style } from "./theme";
@@ -44,6 +44,8 @@ export interface LyceumAppOptions {
   initialView?: "home" | "picker";
   /** Speak tutor replies aloud via Sarvam TTS (`lyceum run --voice`). */
   voice?: boolean;
+  /** Resolved Sarvam TTS settings (config + env) for --voice. */
+  voiceOptions?: SpeechOptions;
   onQuit: () => void;
 }
 
@@ -178,6 +180,7 @@ export class SessionView extends Container {
   private readonly onBack: () => void;
   private readonly onRewind: (index: number) => void;
   private readonly voice: boolean;
+  private readonly speakOptions: SpeechOptions;
   private busy = false;
 
   constructor(
@@ -192,6 +195,8 @@ export class SessionView extends Container {
       note?: string;
       /** Speak each completed tutor reply via Sarvam TTS. */
       voice?: boolean;
+      /** Resolved Sarvam TTS settings (config + env). */
+      speakOptions?: SpeechOptions;
     },
   ) {
     super();
@@ -201,6 +206,7 @@ export class SessionView extends Container {
     this.onBack = opts.onBack;
     this.onRewind = opts.onRewind;
     this.voice = opts.voice ?? false;
+    this.speakOptions = opts.speakOptions ?? {};
 
     this.input.prompt = style.bold(userPrefix.trimEnd() + " ");
     this.input.onSubmit = (value) => void this.submit(value);
@@ -303,7 +309,7 @@ export class SessionView extends Container {
         this.status.setText(style.yellow("speaking reply… (Sarvam TTS)"));
         this.tui.requestRender();
         try {
-          await speak(answer);
+          await speak(answer, this.speakOptions);
         } catch (err) {
           this.transcript.add({ who: "note", text: `voice error: ${(err as Error).message}` });
         }
@@ -567,6 +573,7 @@ export class LyceumApp extends Container {
         onRewind: (index) => this.rewindSession(module, index),
         note,
         voice: this.opts.voice,
+        speakOptions: this.opts.voiceOptions,
       }),
     );
   }

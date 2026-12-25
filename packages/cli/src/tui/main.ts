@@ -6,7 +6,7 @@ import { resolveCourse } from "@tutor/shared";
 import { resolveProvider } from "@tutor/llms";
 import { createTutorSession } from "@tutor/agents";
 import { fileLogger } from "@tutor/agents";
-import { chatLogPath } from "../config";
+import { chatLogPath, resolveVoiceOptions } from "../config";
 import type { UserConfig } from "../config";
 import { LyceumApp } from "./App";
 
@@ -38,6 +38,7 @@ export async function runTui(
     initialModule,
     initialView: opts?.home ? "home" : "picker",
     voice: opts?.voice,
+    voiceOptions: resolveVoiceOptions(userConfig),
     makeSession: (module) => {
       if (!provider) throw new Error("no LLM provider configured");
       const session = createTutorSession({

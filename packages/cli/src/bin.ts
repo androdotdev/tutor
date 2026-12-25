@@ -20,7 +20,7 @@ import {
 import { addModule, buildAuthorTools } from "@tutor/core";
 import { speak } from "@tutor/voice";
 import { findCourseRoot } from "./root";
-import { loadUserConfig } from "./config";
+import { loadUserConfig, resolveVoiceOptions } from "./config";
 import { runSetup } from "./setup";
 
 // Read at runtime (not bundled): ../package.json is the package root both in
@@ -33,7 +33,7 @@ const ENV_HELP = `env:
   SARVAM_API_KEY                    — Sarvam TTS (Bulbul) for \`lyceum speak\` / --voice
   SARVAM_TTS_MODEL / _SPEAKER / _LANGUAGE — optional Bulbul overrides
 config (~/.config/lyceum/):
-  config.json                       — provider {apiKey,baseUrl,model}
+  config.json                       — provider {apiKey,baseUrl,model} + voice {apiKey,model,speaker,languageCode}
   system-prompt.md                  — coaching instructions appended to the policy
   skills/*.md                       — skills loaded on demand (list_skills/get_skill)
 env vars win over config.json, key by key.`;
@@ -257,10 +257,12 @@ program
     const text = (textArgs ?? []).join(" ");
     if (!text.trim()) throw new CliError("speak needs text — e.g. lyceum speak hello there");
     try {
+      const voice = resolveVoiceOptions(loadUserConfig());
       const clips = await speak(text, {
-        languageCode: opts.lang,
-        speaker: opts.speaker,
-        model: opts.model,
+        ...voice,
+        languageCode: opts.lang ?? voice.languageCode,
+        speaker: opts.speaker ?? voice.speaker,
+        model: opts.model ?? voice.model,
       });
       console.log(`spoke ${text.length} chars (${clips.length} clip${clips.length === 1 ? "" : "s"})`);
     } catch (err) {
