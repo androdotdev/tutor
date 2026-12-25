@@ -26,6 +26,8 @@ export interface BuildCourseOptions {
   logFile?: string;
   /** Abort the build: stops the current author session and the whole loop (Esc in the TUI). */
   abort?: AbortSignal;
+  /** Max modules to author in this run; the rest stay pending for later runs. */
+  limit?: number;
   /** Extra app-facing listener alongside the stage sink (TUI transcript). */
   onEvent?: (event: TutorRuntimeEvent) => void;
   /** Per-module progress callback (started/drafted/failed) for TUI notes. */
@@ -91,11 +93,13 @@ export async function buildCourse(opts: BuildCourseOptions): Promise<BuildCourse
   // One polish tool per build; it is stateless per call so reuse is safe.
   const polishTool = createPolishTool(provider);
 
+  let attempted = 0;
   for (const m of outline.modules) {
     if (opts.abort?.aborted) break; // interrupt: stop before the next module
     const dir = dirs.get(m.id) ?? moduleDir(m);
     const entry = plan.modules.find((p) => p.id === m.id);
     if (entry?.status === "drafted") continue; // resume: already built
+    if (attempted++ >= (opts.limit ?? Infinity)) break;
     opts.onModule?.({ dir, title: m.title, status: "started" });
 
     const desc = modules.find((d) => d.id === m.id);

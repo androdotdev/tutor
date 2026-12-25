@@ -49,7 +49,7 @@ export async function runTui(
     voice: opts?.voice,
     voiceOptions: resolveVoiceOptions(userConfig),
     transcribeOptions: resolveTranscribeOptions(userConfig),
-    makeSession: (module) => {
+    makeSession: (module, provider) => {
       if (!provider) throw new Error("no LLM provider configured");
       const session = createTutorSession({
         courseRoot,

@@ -228,7 +228,7 @@ export class BuildRunner {
   private async build(target: string, prompt: string, outline: CourseOutline): Promise<void> {
     this.beginStage("authoring", `${outline.modules.length} modules`);
     const result = await buildCourse({
-      provider: this.provider,
+      provider: this.provider, limit: 1,
       courseRoot: target,
       outline,
       prompt,

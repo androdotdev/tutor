@@ -85,7 +85,7 @@ launcher plus one-shot config/voice utilities.
 
 | Command | Description |
 | --- | --- |
-| `lyceum` | Open the TUI home surface (`/new`, `/list`, `/provider`, `/help`) |
+| `lyceum` | Open the TUI home surface (`/new`, `/list`, `/provider`, `/model`, `/help`) |
 | `lyceum <module>` | Open the TUI straight into a module session |
 | `lyceum --voice` | Open the module picker and speak replies (Sarvam Bulbul TTS) |
 | `lyceum setup` | Write the user config to the XDG config dir (interactive) |
@@ -99,7 +99,8 @@ TUI slash commands:
 | --- | --- |
 | `/new <course name>` | Build a course: clarify → research → plan → author every module |
 | `/list` | Show course module ids |
-| `/provider` | Show the resolved LLM provider (never the key) |
+| `/provider` | Search providers and connect with a masked key prompt |
+| `/model` | Search and switch models for the current provider |
 | `/help` | List home commands |
 | `/tree` | Rewind a session to any earlier turn |
 | `/mic` | Start / stop microphone input (same as `Ctrl+R`) |
@@ -111,11 +112,52 @@ but are hidden from `lyceum --help`. See
 
 ## Configuration
 
-Resolution order: environment variables win, then the per-user config file.
+On the home screen or in chat, type `/pro` and press Tab to open the provider
+list. Type to filter, move with ↑/↓, and press Enter to select. Check the
+endpoint before pasting a key into the hidden prompt. Use `/model` the same
+way to change models. Esc cancels. Changes apply immediately. Environment
+overrides take priority again on restart. A model change using an unsaved
+environment key lasts only for this session.
+
+Lyceum remembers each provider’s key and last available model in
+`~/.config/lyceum/config.json` (or under `$XDG_CONFIG_HOME`). Keys are
+stored in plaintext with owner-only permissions. Switching with `/provider`
+reuses a key only for the same provider and endpoint. To replace a key,
+run `lyceum setup --provider <name>`.
+
+Browse the [models.dev](https://models.dev) catalog and choose a provider.
+
+```sh
+lyceum models                    # list compatible provider IDs
+lyceum models deepseek           # available model IDs, default first
+lyceum setup --provider deepseek # check the displayed endpoint and enter the key
+lyceum models --refresh          # force a catalog update
+```
+
+Use `--model <id>` with `setup --provider` to override the default.
+OpenAI, OpenRouter and local Ollama retain their defaults. Other providers
+use the alphabetically first eligible model. The catalog includes HTTPS
+OpenAI-compatible endpoints with tool-capable text models. Sarvam is reserved
+for voice. For other endpoints use interactive `lyceum setup`.
+
+The CLI checks for updates on catalog use after 24 hours. Offline, it uses
+the previous cache or the bundled snapshot. Setup saves the endpoint and
+model alongside the key, so catalog updates never reroute existing sessions.
+Run setup again to change the saved selection. In a source checkout use
+`bun run lyceum` in place of `lyceum`.
+
+For automatic detection, run `bun run lyceum setup --key-only` and paste an OpenAI or OpenRouter key.
+OpenRouter keys (`sk-or-`) use `openrouter/free`. Other keys default to OpenAI
+with `gpt-4o-mini`. This replaces saved chat settings and keeps voice settings.
+Use `/provider` to check the selection. For a custom endpoint use `lyceum setup`.
+
+Environment variables take priority. A different environment key skips the
+saved key’s endpoint and model. Explicit URL and model overrides still apply.
 
 | Env var | Meaning |
 | --- | --- |
-| `OPENAI_API_KEY` | API key |
+| `OPENAI_API_KEY` | OpenAI or compatible API key |
+| `OPENROUTER_API_KEY` | OpenRouter key when OPENAI_API_KEY is unset |
 | `OPENAI_BASE_URL` | Base URL for an OpenAI-compatible endpoint |
 | `TUTOR_MODEL` | Model id |
 | `OLLAMA_HOST` | Ollama endpoint (implies the Ollama provider) |

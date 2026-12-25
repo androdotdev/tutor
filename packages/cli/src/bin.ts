@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveCourse, findModule, type ModuleDesc } from "@tutor/shared";
@@ -21,6 +21,7 @@ import { addModule, buildAuthorTools } from "@tutor/core";
 import { MAX_STT_SECONDS, recordAudio, speak, transcribeAudio, transcribeFile } from "@tutor/voice";
 import { findCourseRoot } from "./root";
 import { loadUserConfig, resolveTranscribeOptions, resolveVoiceOptions } from "./config";
+import { loadCatalog } from "./catalog";
 import { runSetup } from "./setup";
 
 // Read at runtime (not bundled): ../package.json is the package root both in
@@ -29,7 +30,8 @@ const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 
 const HELP_FOOTER = `TUI (bare \`lyceum\` opens the command surface):
   /new <course name>        build a course (clarify → research → plan → author)
-  /list /provider /help     modules · resolved LLM · slash commands
+  /provider /model          connect a provider · switch models
+  /list /help               modules · slash commands
   /tree /mic (Ctrl+R)       rewind a session · voice input (Saaras STT)
   Esc stop/cancel/back · Ctrl+C quits · --voice speaks replies (Bulbul TTS)
 
@@ -184,7 +186,7 @@ program
         const left = existingPlan.modules.filter((m) => m.status !== "drafted").length;
         console.log(`resuming ${targetDir} (${left} module(s) left)`);
         const result = await buildCourse({
-          provider,
+          provider, limit: 1,
           courseRoot: targetDir,
           outline: existingPlan.outline,
           prompt,
@@ -240,7 +242,7 @@ program
       // 4. Author every module (continue-on-error; resume via the checkpoint).
       console.log("authoring…");
       console.log("waiting for model…");
-      const result = await buildCourse({ provider, courseRoot: targetDir, outline, prompt, progress: true, logFile });
+      const result = await buildCourse({ provider, limit: 1, courseRoot: targetDir, outline, prompt, progress: true, logFile });
       printBuildSummary(result, outline.modules.length);
       if (result.failed.length) throw new CliError(`${result.failed.length} module(s) failed — re-run lyceum new to resume`);
       console.log(`Open it:  cd ${targetDir} && lyceum`);
@@ -363,10 +365,28 @@ program
   });
 
 program
+  .command("models [provider]")
+  .description("list compatible models.dev providers or a provider’s models (default first)")
+  .option("--refresh", "refresh the cached catalog now")
+  .action(async (name: string | undefined, options: { refresh?: boolean }) => {
+    const catalog = await loadCatalog(options.refresh);
+    if (!name) {
+      console.log(Object.keys(catalog).sort().join("\n"));
+      return;
+    }
+    if (!Object.hasOwn(catalog, name)) throw new CliError("Unknown provider. Run lyceum models.");
+    console.log(catalog[name].models.join("\n"));
+  });
+
+program
   .command("setup")
   .description("write the user config to the XDG config dir (~/.config/lyceum/config.json)")
-  .action(async () => {
-    const config = await runSetup();
+  .option("--key-only", "save just an OpenAI or OpenRouter API key and use provider defaults")
+  .addOption(new Option("--provider <name>", "choose a provider from lyceum models").conflicts("keyOnly"))
+  .option("--model <id>", "select a model for the named provider")
+  .action(async (options: { keyOnly?: boolean; provider?: string; model?: string }) => {
+    if (options.model && !options.provider) throw new CliError("--model requires --provider");
+    const config = await runSetup(options.keyOnly, options.provider, options.model);
     const fresh = loadUserConfig();
     const p = resolveProvider(fresh.provider);
     console.log(`wrote ${config.dir}/config.json`);

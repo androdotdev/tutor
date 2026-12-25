@@ -37,7 +37,8 @@ TUI commands:
 | --- | --- |
 | `/new <course name>` | Build a course: clarify → research → plan → author every module (interactive, resumable) |
 | `/list` | Show course module ids |
-| `/provider` | Show the resolved LLM provider (never the key) |
+| `/provider` | Search providers and connect with a masked key prompt |
+| `/model` | Search and switch models for the current provider |
 | `/help` | List home commands |
 | `/tree` | Rewind a session to any earlier turn |
 | `/mic` | Start / stop microphone input (Sarvam Saaras STT) |
@@ -56,6 +57,42 @@ While the coach is working, the streaming answer renders incrementally and the
 transcript lives in native terminal scrollback (use your terminal/tmux scroll
 for history). Microphone captures are capped at 30 seconds (the REST API
 limit); a completed transcript is sent as your next message automatically.
+
+### `lyceum models` and named setup
+
+On the home screen or in chat, type `/pro` and press Tab to open the provider
+list. Type to filter, move with ↑/↓, and press Enter to select. Check the
+endpoint before pasting a key into the hidden prompt. Use `/model` the same
+way to change models. Esc cancels. Changes apply immediately. Environment
+overrides take priority again on restart. A model change using an unsaved
+environment key lasts only for this session.
+
+Lyceum remembers each provider’s key and last available model in
+`~/.config/lyceum/config.json` (or under `$XDG_CONFIG_HOME`). Keys are
+stored in plaintext with owner-only permissions. Switching with `/provider`
+reuses a key only for the same provider and endpoint. To replace a key,
+run `lyceum setup --provider <name>`.
+
+Browse the [models.dev](https://models.dev) catalog and choose a provider.
+
+```sh
+lyceum models                    # list compatible provider IDs
+lyceum models deepseek           # available model IDs, default first
+lyceum setup --provider deepseek # check the displayed endpoint and enter the key
+lyceum models --refresh          # force a catalog update
+```
+
+Use `--model <id>` with `setup --provider` to override the default.
+OpenAI, OpenRouter and local Ollama retain their defaults. Other providers
+use the alphabetically first eligible model. The catalog includes HTTPS
+OpenAI-compatible endpoints with tool-capable text models. Sarvam is reserved
+for voice. For other endpoints use interactive `lyceum setup`.
+
+The CLI checks for updates on catalog use after 24 hours. Offline, it uses
+the previous cache or the bundled snapshot. Setup saves the endpoint and
+model alongside the key, so catalog updates never reroute existing sessions.
+Run setup again to change the saved selection. In a source checkout use
+`bun run lyceum` in place of `lyceum`.
 
 ### `lyceum setup`
 

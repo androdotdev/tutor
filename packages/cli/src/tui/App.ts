@@ -27,6 +27,7 @@ import {
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { markdownTheme, selectTheme, style } from "./theme";
+import { CommandInput } from "./commands";
 import { BuildRunner } from "./build";
 import { openTreeOverlay, rewindHistoryFile } from "./tree";
 
@@ -48,7 +49,7 @@ export interface LyceumAppOptions {
   modules: ModuleDesc[];
   /** Null when home opens without a configured LLM (fresh folder, no key). */
   provider: ProviderSelection | null;
-  makeSession: (module: ModuleDesc) => TutorSession;
+  makeSession: (module: ModuleDesc, provider: ProviderSelection | null) => TutorSession;
   /** Open a session immediately instead of the module picker. */
   initialModule?: ModuleDesc;
   /** Bare `lyceum` opens the home command surface; `--voice` opens the picker. */
@@ -172,7 +173,7 @@ export class SessionView extends Container {
   readonly transcript = new Transcript();
   private readonly tui: TUI;
   private readonly status = new Text("", 0, 0);
-  private readonly input: Input;
+  private readonly input: CommandInput;
   private readonly session: TutorSession;
   private readonly module: ModuleDesc;
   private readonly onBack: () => void;
@@ -193,6 +194,8 @@ export class SessionView extends Container {
   constructor(
     tui: TUI,
     opts: {
+      provider?: ProviderSelection | null;
+      change?: (p: ProviderSelection, note: string) => void;
       session: TutorSession;
       module: ModuleDesc;
       onBack: () => void;
@@ -226,8 +229,15 @@ export class SessionView extends Container {
     this.transcribe =
       opts.transcribe ?? ((audio, options) => transcribeAudio(audio, options));
 
-    this.input = new Input({ prompt: style.bold(userPrefix.trimEnd() + " ") });
-    this.input.onSubmit = (value) => void this.submit(value);
+    this.input = new CommandInput({
+      prompt: style.bold(userPrefix.trimEnd() + " "),
+      current: () => opts.provider ?? null,
+      disabled: () => this.busy || this.recording || this.starting || this.transcribing,
+      refresh: () => tui.requestRender(),
+      note: text => { this.transcript.add({ who: "note", text }); tui.requestRender(); },
+      submit: value => void this.submit(value),
+      change: (provider, note) => opts.change?.(provider, note),
+    });
     this.input.onEscape = () => {
       if (this.recorder) {
         void this.cancelVoiceInput();
@@ -304,6 +314,7 @@ export class SessionView extends Container {
    * handled the key (so the TUI consumes it).
    */
   toggleVoiceInput(): boolean {
+    if (this.input.enteringKey) return false;
     if (this.recording) {
       void this.stopVoiceInput();
       return true;
@@ -498,7 +509,7 @@ export function runHomeCommand(
     }
     case "/help":
       return [
-        "commands: /new — build a course · /list — course modules · /provider — resolved LLM · /help — this list",
+        "commands: /new — build a course · /list — course modules · /provider — connect · /model — switch models · /help — this list",
         "open a module: lyceum <module>",
       ];
     default:
@@ -550,7 +561,7 @@ class HomeBanner implements Component {
         : `${this.opts.modules.length} module${this.opts.modules.length === 1 ? "" : "s"}`,
       this.opts.provider
         ? `${this.opts.provider.label} · ${this.opts.provider.modelId}`
-        : "no LLM configured — run lyceum setup",
+        : "no LLM configured — type /provider",
     ];
     rows.push(`  ${style.dim(truncateToWidth(meta.join("  ·  "), pad))}`);
     rows.push("");
@@ -560,7 +571,8 @@ class HomeBanner implements Component {
     const commands: Array<[string, string, string]> = [
       ["/new", "<course name>", "build a course here"],
       ["/list", "", "browse modules"],
-      ["/provider", "", "show the active LLM"],
+      ["/provider", "", "search and connect an LLM"],
+      ["/model", "", "search and switch models"],
       ["/help", "", "commands and keys"],
     ];
     const labels = commands.map(([cmd, arg]) => (arg ? `${cmd} ${arg}` : cmd));
@@ -587,16 +599,16 @@ export class HomeView extends Container {
   readonly transcript = new Transcript();
   private readonly tui: TUI;
   private readonly status = new Text("", 2, 0);
-  private readonly input: Input;
+  private readonly input: CommandInput;
   private readonly modules: ModuleDesc[];
-  private readonly provider: ProviderSelection | null;
+  private provider: ProviderSelection | null;
   private readonly onQuit: () => void;
   private readonly runner: BuildRunner;
   private readonly idleStatus = style.dim("Esc quit  ·  Ctrl+C quit");
 
   constructor(
     tui: TUI,
-    opts: { modules: ModuleDesc[]; provider: ProviderSelection | null; courseRoot: string; onQuit: () => void },
+    opts: { modules: ModuleDesc[]; provider: ProviderSelection | null; change?: (p: ProviderSelection) => void; courseRoot: string; onQuit: () => void },
   ) {
     super();
     this.tui = tui;
@@ -604,12 +616,21 @@ export class HomeView extends Container {
     this.provider = opts.provider;
     this.onQuit = opts.onQuit;
 
-    this.input = new Input({
-      prompt: style.cyan("  ❯ "),
-      placeholder: "Type a command, or /new <course name>",
-      placeholderStyle: style.dim,
+    const banner = new HomeBanner(opts);
+    this.input = new CommandInput({
+      prompt: style.cyan("  ❯ "), home: true,
+      current: () => this.provider,
+      disabled: () => this.runner.running,
+      refresh: () => tui.requestRender(),
+      submit: value => this.submit(value),
+      note: text => { this.transcript.add({ who: "note", text }); tui.requestRender(); },
+      change: (provider, note) => {
+        this.provider = opts.provider = provider;
+        opts.change?.(provider);
+        banner.invalidate();
+        this.transcript.add({ who: "note", text: note });
+      },
     });
-    this.input.onSubmit = (value) => this.submit(value);
     this.input.onEscape = () => {
       if (this.runner.running) {
         this.runner.interrupt();
@@ -620,7 +641,7 @@ export class HomeView extends Container {
     };
     this.runner = new BuildRunner({
       courseRoot: opts.courseRoot,
-      provider: opts.provider,
+      get provider() { return opts.provider; },
       transcript: this.transcript,
       onStatus: (text) => {
         this.status.setText(text);
@@ -633,13 +654,7 @@ export class HomeView extends Container {
     this.addChild(this.status);
     this.addChild(this.input);
 
-    this.transcript.addBlock(
-      new HomeBanner({
-        courseRoot: opts.courseRoot,
-        modules: this.modules,
-        provider: this.provider,
-      }),
-    );
+    this.transcript.addBlock(banner);
     this.status.setText(this.idleStatus);
   }
 
@@ -744,6 +759,7 @@ export class LyceumApp extends Container {
       new HomeView(this.tui, {
         modules: this.opts.modules,
         provider: this.opts.provider,
+        change: provider => { this.opts.provider = provider; },
         courseRoot: this.opts.courseRoot,
         onQuit: this.opts.onQuit,
       }),
@@ -759,7 +775,12 @@ export class LyceumApp extends Container {
   openSession(module: ModuleDesc, note?: string): void {
     this.swap(
       new SessionView(this.tui, {
-        session: this.opts.makeSession(module),
+        provider: this.opts.provider,
+        change: (provider, message) => {
+          this.opts.provider = provider;
+          this.openSession(module, message);
+        },
+        session: this.opts.makeSession(module, this.opts.provider),
         module,
         onBack: () => this.showList(),
         onRewind: (index) => this.rewindSession(module, index),

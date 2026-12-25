@@ -24,38 +24,56 @@ const ENV = (k: string) => process.env[k] ?? undefined;
 export const DEFAULT_PROVIDER_CONFIG = {
   openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
   openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free" },
-  ollama: { model: "llama3.2" },
+  ollama: { baseUrl: "http://localhost:11434/v1", model: "llama3.2" },
 } as const;
+
+export type ProviderName = string;
+
+export function isProviderName(value: unknown): value is ProviderName {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9._-]*$/.test(value) && value !== "sarvam";
+}
 
 /** Values from the user's XDG config file; env vars take precedence per key. */
 export interface ProviderConfig {
+  name?: ProviderName;
   apiKey?: string;
   baseUrl?: string;
   model?: string;
 }
 
-/** Provider-agnostic: ANTHROPIC (P1+) -> OPENAI_API_KEY -> OLLAMA_HOST. null => no LLM. */
+/** Resolve chat independently of Sarvam voice credentials. */
 export function resolveProvider(config?: ProviderConfig): ProviderSelection | null {
-  // Env wins per key; config fills the gaps (e.g. a persisted key + model).
-  const openaiKey = ENV("OPENAI_API_KEY") ?? config?.apiKey;
+  const envKey = ENV("OPENAI_API_KEY")?.trim();
+  const routerKey = ENV("OPENROUTER_API_KEY")?.trim();
+  const openaiKey = envKey || routerKey || config?.apiKey?.trim();
+  const model = ENV("TUTOR_MODEL")?.trim();
+  const override = ENV("TUTOR_PROVIDER") === "sarvam" && model === "sarvam-105b" ? undefined : model;
   if (openaiKey) {
-    const isOpenRouter = openaiKey.startsWith("sk-or-");
-    const defaults = isOpenRouter ? DEFAULT_PROVIDER_CONFIG.openrouter : DEFAULT_PROVIDER_CONFIG.openai;
+    const inferred = (!envKey && !!routerKey) || openaiKey.startsWith("sk-or-") ? "openrouter" : "openai";
+    const name = envKey || routerKey ? inferred : config?.name ?? inferred;
+    const defaults = name === "openai" || name === "openrouter" ? DEFAULT_PROVIDER_CONFIG[name] : undefined;
+    // Never forward a new credential to the endpoint saved with a different key.
+    const saved = (config?.apiKey && config.apiKey !== openaiKey) ||
+      (config?.name && config.name !== name) ? undefined : config;
+    const baseUrl = ENV("OPENAI_BASE_URL")?.trim() || saved?.baseUrl || defaults?.baseUrl;
+    const modelId = override || saved?.model || defaults?.model;
+    if (!baseUrl || !modelId) return null;
     return {
       provider: "openai",
-      modelId: ENV("TUTOR_MODEL") ?? config?.model ?? defaults.model,
-      baseUrl: (ENV("OPENAI_BASE_URL") ?? config?.baseUrl ?? defaults.baseUrl).replace(/\/+$/, ""),
-      label: isOpenRouter ? "openrouter" : "openai",
+      modelId,
+      baseUrl: baseUrl.replace(/\/+$/, ""),
+      label: name,
       apiKey: openaiKey,
     };
   }
   // A config baseUrl without an apiKey is treated as a local/unauth endpoint.
-  const ollama = ENV("OLLAMA_HOST") ?? config?.baseUrl;
+  const ollama = ENV("OLLAMA_HOST") ?? config?.baseUrl ??
+    (config?.name === "ollama" ? DEFAULT_PROVIDER_CONFIG.ollama.baseUrl : undefined);
   if (ollama) {
     const host = ollama.replace(/\/+$/, "");
     return {
       provider: "ollama",
-      modelId: ENV("TUTOR_MODEL") ?? config?.model ?? DEFAULT_PROVIDER_CONFIG.ollama.model,
+      modelId: override || config?.model || DEFAULT_PROVIDER_CONFIG.ollama.model,
       baseUrl: /\/v1$/.test(host) ? host : `${host}/v1`,
       label: "ollama",
     };

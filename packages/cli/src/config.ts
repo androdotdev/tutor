@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { ProviderConfig } from "@tutor/llms";
+import { isProviderName, type ProviderConfig } from "@tutor/llms";
 import type { SpeechOptions, TranscriptionOptions } from "@tutor/voice";
 
 export interface VoiceConfig {
@@ -89,6 +89,7 @@ export function loadUserConfig(): UserConfig {
     const raw = readFileSync(join(dir, "config.json"), "utf8");
     const data: unknown = JSON.parse(raw);
     if (isRecord(data) && isRecord(data.provider)) {
+      if (isProviderName(data.provider.name)) provider.name = data.provider.name;
       provider.apiKey = optionalString(data.provider.apiKey);
       provider.baseUrl = optionalString(data.provider.baseUrl);
       provider.model = optionalString(data.provider.model);

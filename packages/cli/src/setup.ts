@@ -8,9 +8,12 @@
 // (verified 2026-08-06), which breaks scripted/CI setup. The manual reader
 // handles both TTY (line-buffered data events) and pipes (multi-line chunks
 // land in one event — a backlog carries the surplus to the next question).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stdin, stdout } from "node:process";
+import { createInterface } from "node:readline/promises";
+import { DEFAULT_PROVIDER_CONFIG, type ProviderConfig, type ProviderSelection } from "@tutor/llms";
+import { loadCatalog } from "./catalog";
 import { configDir } from "./config";
 
 export interface SetupResult {
@@ -20,7 +23,8 @@ export interface SetupResult {
 }
 
 interface ExistingConfig {
-  provider?: { apiKey?: string; baseUrl?: string; model?: string };
+  provider?: ProviderConfig;
+  profiles?: ProviderConfig[];
   voice?: {
     apiKey?: string;
     model?: string;
@@ -81,6 +85,17 @@ function readLine(): Promise<string> {
 
 /** One prompt; empty answer keeps the current value (shown as the default). */
 async function ask(label: string, current: string | undefined): Promise<string> {
+  if (label.includes("API key")) {
+    stdout.write(label + (current ? " [Enter to keep]" : "") + ": ");
+    if (!stdin.isTTY) return (await readLine()).trim() || current || "";
+    const reader = createInterface({ input: stdin, terminal: true });
+    try {
+      return (await reader.question("")).trim() || current || "";
+    } finally {
+      reader.close();
+      stdout.write("\n");
+    }
+  }
   const hint = current ? ` [${current}]` : "";
   stdout.write(`${label}${hint}: `);
   const answer = (await readLine()).trim();
@@ -94,10 +109,11 @@ function loadExisting(): ExistingConfig {
     if (typeof data === "object" && data !== null && !Array.isArray(data)) {
       return data as ExistingConfig;
     }
-  } catch {
-    /* no config yet */
+    throw new Error("Invalid Lyceum configuration");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw new Error("Cannot read config.json. Check the file before saving provider settings.", { cause: error });
   }
-  return {};
 }
 
 /**
@@ -105,7 +121,7 @@ function loadExisting(): ExistingConfig {
  * config.json. Coaching prompts live in system-prompt.md and are never
  * duplicated into config.json.
  */
-export async function runSetup(): Promise<SetupResult> {
+export async function runSetup(keyOnly = false, name?: string, modelId?: string): Promise<SetupResult> {
   const dir = configDir();
   const existing = loadExisting();
   const envKey = process.env.OPENAI_API_KEY;
@@ -113,6 +129,28 @@ export async function runSetup(): Promise<SetupResult> {
   const envSarvam = process.env.SARVAM_API_KEY;
 
   stdout.write(`lyceum setup — writes ${dir}/config.json (env vars win over config)\n`);
+  if (name) {
+    const catalog = await loadCatalog();
+    if (!Object.hasOwn(catalog, name)) throw new Error("Unknown or unsupported provider. Run lyceum models.");
+    const { baseUrl, models } = catalog[name];
+    const model = modelId ?? models[0];
+    if (name !== "ollama" && !models.includes(model)) {
+      throw new Error(`Unknown model. Run lyceum models ${name} to see available models.`);
+    }
+    stdout.write(`Selected ${name} · ${model} · ${baseUrl}\n`);
+    // Pin routing alongside the key. A catalog refresh must never redirect saved credentials.
+    const provider: ProviderConfig = { name, baseUrl, model };
+    if (name !== "ollama") {
+      provider.apiKey = await ask("API key", undefined);
+      if (!provider.apiKey) throw new Error("An API key is required");
+    }
+    return saveConfig(dir, { ...existing, provider });
+  }
+  if (keyOnly) {
+    const apiKey = await ask("API key", undefined);
+    if (!apiKey) throw new Error("An OpenAI or OpenRouter API key is required");
+    return saveConfig(dir, { ...existing, provider: { apiKey } });
+  }
   const apiKey = await ask("API key", existing.provider?.apiKey ?? envKey);
   const baseUrl = await ask("Base URL", existing.provider?.baseUrl ?? envBase);
   const model = await ask("Model", existing.provider?.model);
@@ -122,6 +160,9 @@ export async function runSetup(): Promise<SetupResult> {
   );
 
   const provider: Record<string, string> = {};
+  if (existing.provider?.name && apiKey === (existing.provider.apiKey ?? "") && baseUrl === (existing.provider.baseUrl ?? "")) {
+    provider.name = existing.provider.name;
+  }
   if (apiKey) provider.apiKey = apiKey;
   if (baseUrl) provider.baseUrl = baseUrl;
   if (model) provider.model = model;
@@ -135,12 +176,54 @@ export async function runSetup(): Promise<SetupResult> {
   if (existing.voice?.sttLanguageCode) voice.sttLanguageCode = existing.voice.sttLanguageCode;
   if (existing.voice?.sttMode) voice.sttMode = existing.voice.sttMode;
 
-  const config: Record<string, unknown> = {};
+  const config: ExistingConfig = { ...existing, provider: undefined, voice: undefined };
   if (Object.keys(provider).length) config.provider = provider;
   if (Object.keys(voice).length) config.voice = voice;
 
+  return saveConfig(dir, config);
+}
+
+// Older key-only profiles have no name or URL. Resolve their original defaults
+// without consulting environment overrides or mutable catalog metadata.
+function profileId(p: ProviderConfig): string {
+  const name = p.name ?? (p.apiKey?.startsWith("sk-or-") ? "openrouter" : p.apiKey ? "openai" : "ollama");
+  const preset = name === "openai" || name === "openrouter" || name === "ollama"
+    ? DEFAULT_PROVIDER_CONFIG[name] : undefined;
+  const url = (p.baseUrl ?? preset?.baseUrl ?? "").replace(/\/+$/, "");
+  return JSON.stringify([name, url]);
+}
+
+function profiles(config: ExistingConfig): Map<string, ProviderConfig> {
+  const entries = new Map<string, ProviderConfig>();
+  for (const p of [...(config.profiles ?? []), config.provider]) {
+    if (p) entries.set(profileId(p), p);
+  }
+  return entries;
+}
+
+export function savedProfile(name: string, baseUrl: string): ProviderConfig | undefined {
+  return profiles(loadExisting()).get(profileId({ name, baseUrl }));
+}
+
+function saveConfig(dir: string, config: ExistingConfig): SetupResult {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, "config.json");
-  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+  // Keep the active profile in its legacy slot and store other profiles once.
+  const inactive = profiles(loadExisting());
+  if (config.provider) inactive.delete(profileId(config.provider));
+  config.profiles = inactive.size ? [...inactive.values()] : undefined;
+  const temp = path + "." + crypto.randomUUID();
+  writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+  renameSync(temp, path);
   return { dir, path };
+}
+
+/** Only persist a model change when the credential already belongs to the saved profile. */
+export function saveChatSelection(p: ProviderSelection, connecting: boolean): boolean {
+  const existing = loadExisting();
+  if (!connecting && p.apiKey && existing.provider?.apiKey !== p.apiKey) return false;
+  saveConfig(configDir(), { ...existing, provider: {
+    name: p.label, model: p.modelId, baseUrl: p.baseUrl, apiKey: p.apiKey,
+  } });
+  return true;
 }

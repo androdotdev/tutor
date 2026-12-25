@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { resolveProvider } from "../src/provider";
 
-const KEYS = ["OPENAI_API_KEY", "OPENAI_BASE_URL", "TUTOR_MODEL", "OLLAMA_HOST"] as const;
+const KEYS = ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL", "TUTOR_MODEL", "OLLAMA_HOST"] as const;
 
 beforeAll(() => {
   for (const k of KEYS) delete process.env[k];
@@ -25,13 +25,13 @@ describe("resolveProvider config fallback", () => {
     expect(p?.baseUrl).toBe("https://cfg.example.com/v1");
   });
 
-  test("env vars win over config, per key", () => {
+  test("new credentials do not inherit an unrelated saved endpoint", () => {
     process.env.OPENAI_API_KEY = "env-key";
     process.env.TUTOR_MODEL = "env-model";
     const p = resolveProvider({ apiKey: "cfg-key", model: "cfg-model", baseUrl: "https://cfg.example/v1" });
     expect(p?.apiKey).toBe("env-key");
     expect(p?.modelId).toBe("env-model");
-    expect(p?.baseUrl).toBe("https://cfg.example/v1"); // env base unset -> config base
+    expect(p?.baseUrl).toBe("https://api.openai.com/v1");
   });
 
   test("env key with config model/base fills the gaps", () => {
@@ -46,5 +46,23 @@ describe("resolveProvider config fallback", () => {
     const p = resolveProvider({ baseUrl: "http://127.0.0.1:11434" });
     expect(p?.provider).toBe("ollama");
     expect(p?.baseUrl).toBe("http://127.0.0.1:11434/v1");
+  });
+});
+
+test("key-only presets select the endpoint and model together", () => {
+  expect(resolveProvider({ apiKey: "sk-or-test" })).toMatchObject({
+    baseUrl: "https://openrouter.ai/api/v1", modelId: "openrouter/free",
+  });
+  expect(resolveProvider({ apiKey: "sk-test" })).toMatchObject({
+    baseUrl: "https://api.openai.com/v1", modelId: "gpt-4o-mini",
+  });
+});
+
+test("saved provider name selects defaults without relying on a key prefix", () => {
+  expect(resolveProvider({ name: "openrouter", apiKey: "opaque" })).toMatchObject({
+    label: "openrouter", baseUrl: "https://openrouter.ai/api/v1", modelId: "openrouter/free",
+  });
+  expect(resolveProvider({ name: "ollama" })).toMatchObject({
+    provider: "ollama", baseUrl: "http://localhost:11434/v1", modelId: "llama3.2",
   });
 });
