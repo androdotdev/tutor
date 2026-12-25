@@ -2,6 +2,14 @@
 
 Status: Phases 0–4 **done** (verified; Phases 0–3 released in 0.3.6–0.3.7).
 
+> **Post-plan migration:** this document records the fork-era design. The CLI
+> now runs on official `@earendil-works/pi-tui` 1.11.0 (`TuiMainScreen`), which
+> owns native-scrollback diffing. The fork-only seam methods
+> (`getNativeScrollbackLiveRegionStart`, `getRenderStablePrefixRows`) and the
+> `fullscreen` overlay flag were removed; `/tree` uses a full-size overlay
+> (`width: "100%"`, `maxHeight: "100%"`, `margin: 0`). The transcript still
+> returns stable full-line arrays, which `TuiMainScreen` diffs by row identity.
+
 Release process: feature commits land per phase, **no version bump or tag until
 the final push** — one `release(cli): bump to <version>` commit + tag at the end
 (matches the repo's tag-driven release convention).
@@ -278,9 +286,9 @@ configured first) remains a separate, manual step outside this repo.
 
 ## Non-goals (explicit)
 
-- No library switch: stay on `@oh-my-pi/pi-tui`. The stale
-  `@mariozechner/pi-tui` (0.73.1, 2026-05-07) lacks the WSL/ConPTY fixes this
-  workstation needs and the scrollback engine this plan builds on.
+- ~~No library switch: stay on `@oh-my-pi/pi-tui`.~~ Superseded by the
+  post-plan migration to official `@earendil-works/pi-tui` 1.11.0, whose
+  `TuiMainScreen` provides the native-scrollback engine.
 - No `/tree` branching in v1 (needs a session-format change; deferred).
 - No per-module "re-draft with feedback" (polish tool exists; wire it only if
   it falls out of Phase 3 cheaply).

@@ -1,6 +1,6 @@
 // Home command surface tests: slash dispatch + transcript output.
 import { describe, expect, test } from "bun:test";
-import type { TUI } from "@oh-my-pi/pi-tui";
+import type { TUI } from "@earendil-works/pi-tui";
 import { HomeView, runHomeCommand } from "../src/tui/App";
 import type { ModuleDesc } from "@tutor/shared";
 import type { ProviderSelection } from "@tutor/llms";

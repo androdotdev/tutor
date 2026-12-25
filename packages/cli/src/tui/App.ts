@@ -1,18 +1,27 @@
-// Lyceum TUI on @oh-my-pi/pi-tui: home command surface -> module picker -> Socratic chat session.
+// Lyceum TUI on @earendil-works/pi-tui: home command surface -> module picker -> Socratic chat session.
 import {
   Container,
   Input,
   Markdown,
   SelectList,
-  TUI,
   Text,
   type Component,
   type SelectItem,
-} from "@oh-my-pi/pi-tui";
+  type TUI,
+} from "@earendil-works/pi-tui";
 import type { ModuleDesc } from "@tutor/shared";
 import type { TutorSession, TutorRuntimeEvent } from "@tutor/agents";
 import type { ProviderSelection } from "@tutor/llms";
-import { speak, type SpeechOptions } from "@tutor/voice";
+import {
+  MAX_STT_SECONDS,
+  MicRecorder,
+  speak,
+  transcribeAudio,
+  type RecordedAudio,
+  type SpeechOptions,
+  type TranscriptionOptions,
+  type TranscriptionResult,
+} from "@tutor/voice";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { markdownTheme, selectTheme, style } from "./theme";
@@ -46,30 +55,33 @@ export interface LyceumAppOptions {
   voice?: boolean;
   /** Resolved Sarvam TTS settings (config + env) for --voice. */
   voiceOptions?: SpeechOptions;
+  /** Resolved Sarvam STT settings (config + env) for Ctrl+R / /mic. */
+  transcribeOptions?: TranscriptionOptions;
   onQuit: () => void;
 }
 
 type ChatLine = { who: "user" | "assistant" | "note"; text: string };
 
+/** Minimal recorder contract used by the session (tests inject a fake). */
+export interface SessionVoiceInput {
+  readonly recording?: boolean;
+  start(): Promise<void>;
+  stop(): Promise<RecordedAudio>;
+  cancel(): Promise<void>;
+}
+
 const userPrefix = "you » ";
 const notePrefix = "· ";
 
 /**
- * Unbounded, append-only transcript. Every line is emitted once and commits to
- * native terminal scrollback as it scrolls off — tmux/terminal scroll is the
- * only scroll, so there is no in-app scroll state at all. Settled lines are
- * FINAL and byte-stable; the streaming reply is a single mutable suffix line
- * that repaints in place until commit.
+ * Unbounded, append-only transcript rendered into the terminal's main screen
+ * and scrollback (official pi-tui TuiMainScreen). Settled lines are FINAL;
+ * the streaming reply is a mutable suffix that repaints in place until commit.
  *
- * Engine integration (pi-tui native-scrollback contract):
- * - render(): the FULL line array, cached per width — the same reference is
- *   returned while content is unchanged, which is the engine's byte-identity
- *   proof for the settled prefix (containers memoize on it).
- * - getNativeScrollbackLiveRegionStart(): the settled row count — rows above
- *   it are final and commit as exact bytes; the live line below it repaints
- *   in place inside the window.
- * - getRenderStablePrefixRows(): the settled count (0 right after a settled
- *   change) so a streamed delta re-ingests only the live line, never history.
+ * Render contract:
+ * - render(): the FULL line array, cached per width — the same array reference
+ *   comes back while content is unchanged, and settled row strings keep their
+ *   identity across live deltas, so TuiMainScreen reuses unchanged rows.
  */
 export class Transcript implements Component {
   private renderers: Array<{ who: ChatLine["who"]; renderer: Text | Markdown }> = [];
@@ -77,10 +89,6 @@ export class Transcript implements Component {
   private liveText: string | null = null;
   /** Settled rows cached per render width; cleared when content changes. */
   private settledCache = new Map<number, string[]>();
-  /** Settled content changed since the last render (report must be 0). */
-  private settledDirty = true;
-  /** Settled row count at the width of the last render (the live seam). */
-  private lastSettledCount = 0;
   /** Full-frame cache: the same reference is returned while (width, content) is unchanged. */
   private frameCache: { width: number; rows: readonly string[] } | null = null;
 
@@ -95,7 +103,6 @@ export class Transcript implements Component {
       });
     }
     this.settledCache.clear();
-    this.settledDirty = true;
     this.frameCache = null;
   }
 
@@ -117,7 +124,6 @@ export class Transcript implements Component {
     this.live = null;
     this.liveText = null;
     this.settledCache.clear();
-    this.settledDirty = true;
     this.frameCache = null;
   }
 
@@ -132,29 +138,13 @@ export class Transcript implements Component {
     const cached = this.frameCache;
     if (cached && cached.width === width) return cached.rows;
     const settled = this.settledRows(width);
-    this.lastSettledCount = settled.length;
     const rows = this.live ? [...settled, ...this.live.render(width)] : settled;
     this.frameCache = { width, rows };
     return rows;
   }
 
-  /** Live-region seam: settled rows are final; the live line is the mutable suffix. */
-  getNativeScrollbackLiveRegionStart(): number {
-    return this.lastSettledCount;
-  }
-
-  /** Stability report: settled rows are byte-stable; 0 right after a settled change. */
-  getRenderStablePrefixRows(): number {
-    if (this.settledDirty) {
-      this.settledDirty = false;
-      return 0;
-    }
-    return this.lastSettledCount;
-  }
-
   invalidate(): void {
     this.settledCache.clear();
-    this.settledDirty = true;
     this.frameCache = null;
   }
 
@@ -164,7 +154,6 @@ export class Transcript implements Component {
     const rows: string[] = [];
     for (const { renderer } of this.renderers) rows.push(...renderer.render(width));
     this.settledCache.set(width, rows);
-    this.settledDirty = true; // width miss: rows were re-wrapped, not byte-stable
     return rows;
   }
 }
@@ -174,14 +163,23 @@ export class SessionView extends Container {
   readonly transcript = new Transcript();
   private readonly tui: TUI;
   private readonly status = new Text("", 0, 0);
-  private readonly input = new Input();
+  private readonly input: Input;
   private readonly session: TutorSession;
   private readonly module: ModuleDesc;
   private readonly onBack: () => void;
   private readonly onRewind: (index: number) => void;
   private readonly voice: boolean;
   private readonly speakOptions: SpeechOptions;
+  private readonly transcribeOptions: TranscriptionOptions;
+  private readonly createRecorder: () => SessionVoiceInput;
+  private readonly transcribe: (audio: Uint8Array, opts: TranscriptionOptions) => Promise<TranscriptionResult>;
   private busy = false;
+  private recorder: SessionVoiceInput | null = null;
+  private recording = false;
+  private starting = false;
+  private transcribing = false;
+  private disposed = false;
+  private recordTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     tui: TUI,
@@ -197,6 +195,12 @@ export class SessionView extends Container {
       voice?: boolean;
       /** Resolved Sarvam TTS settings (config + env). */
       speakOptions?: SpeechOptions;
+      /** Resolved Sarvam STT settings (config + env) for Ctrl+R / /mic. */
+      transcribeOptions?: TranscriptionOptions;
+      /** Recorder factory (tests inject a fake). */
+      createRecorder?: () => SessionVoiceInput;
+      /** Transcription function (tests inject a fake). */
+      transcribe?: (audio: Uint8Array, opts: TranscriptionOptions) => Promise<TranscriptionResult>;
     },
   ) {
     super();
@@ -207,11 +211,18 @@ export class SessionView extends Container {
     this.onRewind = opts.onRewind;
     this.voice = opts.voice ?? false;
     this.speakOptions = opts.speakOptions ?? {};
+    this.transcribeOptions = opts.transcribeOptions ?? {};
+    this.createRecorder =
+      opts.createRecorder ?? (() => new MicRecorder({ maxSeconds: MAX_STT_SECONDS }));
+    this.transcribe =
+      opts.transcribe ?? ((audio, options) => transcribeAudio(audio, options));
 
-    this.input.prompt = style.bold(userPrefix.trimEnd() + " ");
+    this.input = new Input({ prompt: style.bold(userPrefix.trimEnd() + " ") });
     this.input.onSubmit = (value) => void this.submit(value);
     this.input.onEscape = () => {
-      if (this.busy) {
+      if (this.recorder) {
+        void this.cancelVoiceInput();
+      } else if (this.busy) {
         this.session.abort("student stopped");
       } else {
         this.onBack();
@@ -241,19 +252,9 @@ export class SessionView extends Container {
     return this.input;
   }
 
-  /** Native-scrollback seam: the transcript is the first child (offset 0), so its seam is the view's. */
-  getNativeScrollbackLiveRegionStart(): number {
-    return this.transcript.getNativeScrollbackLiveRegionStart();
-  }
-
-  /** Stability report: settled rows are byte-stable; forwarded from the transcript. */
-  getRenderStablePrefixRows(): number {
-    return this.transcript.getRenderStablePrefixRows();
-  }
-
   private setIdleStatus(): void {
     this.status.setText(
-      style.dim("Ask the coach — Enter sends · /tree rewinds · Esc stops (or back) · Ctrl+C quits"),
+      style.dim("Ask the coach — Enter sends · Ctrl+R voice · /tree rewinds · Esc stops (or back) · Ctrl+C quits"),
     );
   }
 
@@ -288,13 +289,133 @@ export class SessionView extends Container {
     this.tui.requestRender();
   }
 
+  /**
+   * Ctrl+R / `/mic`: start recording, or stop + transcribe via Saaras and send
+   * the transcript as the next learner message. Returns true when this view
+   * handled the key (so the TUI consumes it).
+   */
+  toggleVoiceInput(): boolean {
+    if (this.recording) {
+      void this.stopVoiceInput();
+      return true;
+    }
+    if (this.starting) return true;
+    if (this.busy || this.transcribing) {
+      this.transcript.add({
+        who: "note",
+        text: this.busy
+          ? "coach is thinking — wait or Esc to stop before using voice"
+          : "already transcribing — one moment",
+      });
+      this.tui.requestRender();
+      return true;
+    }
+    void this.startVoiceInput();
+    return true;
+  }
+
+  private async startVoiceInput(): Promise<void> {
+    this.starting = true;
+    const recorder = this.createRecorder();
+    try {
+      await recorder.start();
+    } catch (err) {
+      this.starting = false;
+      await recorder.cancel().catch(() => {});
+      if (this.disposed) return;
+      this.transcript.add({ who: "note", text: `mic error: ${(err as Error).message}` });
+      this.setIdleStatus();
+      this.tui.requestRender();
+      return;
+    }
+    this.starting = false;
+    if (this.disposed || this.busy || this.recording) {
+      await recorder.cancel().catch(() => {});
+      return;
+    }
+    this.recorder = recorder;
+    this.recording = true;
+    this.status.setText(
+      style.red(`● recording — Ctrl+R or Enter to stop · Esc cancels (max ${MAX_STT_SECONDS}s)`),
+    );
+    this.tui.requestRender();
+    this.recordTimer = setTimeout(() => {
+      void this.stopVoiceInput();
+    }, MAX_STT_SECONDS * 1000);
+  }
+
+  private async stopVoiceInput(): Promise<void> {
+    const recorder = this.recorder;
+    if (!recorder) return;
+    this.recorder = null;
+    this.recording = false;
+    if (this.recordTimer) {
+      clearTimeout(this.recordTimer);
+      this.recordTimer = null;
+    }
+    this.transcribing = true;
+    this.status.setText(style.yellow("transcribing… (Saaras STT)"));
+    this.tui.requestRender();
+    try {
+      const clip = await recorder.stop();
+      const result = await this.transcribe(clip.audio, {
+        ...this.transcribeOptions,
+        filename: clip.filename,
+        mimeType: clip.mimeType,
+      });
+      const text = result.transcript.trim();
+      this.transcribing = false;
+      if (!text) {
+        this.transcript.add({ who: "note", text: "no speech detected — try again with Ctrl+R" });
+        this.setIdleStatus();
+        this.tui.requestRender();
+        return;
+      }
+      this.setIdleStatus();
+      await this.submit(text);
+    } catch (err) {
+      this.transcribing = false;
+      this.transcript.add({ who: "note", text: `voice input error: ${formatVerboseError(err)}` });
+      this.setIdleStatus();
+      this.tui.requestRender();
+    }
+  }
+
+  private async cancelVoiceInput(): Promise<void> {
+    const recorder = this.recorder;
+    this.recorder = null;
+    this.recording = false;
+    if (this.recordTimer) {
+      clearTimeout(this.recordTimer);
+      this.recordTimer = null;
+    }
+    if (recorder) await recorder.cancel().catch(() => {});
+    this.transcript.add({ who: "note", text: "recording cancelled" });
+    this.setIdleStatus();
+    this.tui.requestRender();
+  }
+
+  /** Stop a recording when the view is swapped out. */
+  cancelPendingVoice(): void {
+    this.disposed = true;
+    if (this.recorder) void this.cancelVoiceInput();
+  }
+
   private async submit(value: string): Promise<void> {
+    if (this.recording) {
+      await this.stopVoiceInput();
+      return;
+    }
     const text = value.trim();
     if (!text) return;
     this.input.setValue("");
     this.transcript.add({ who: "user", text });
     if (text === "/tree") {
       this.openTree();
+      return;
+    }
+    if (text === "/mic") {
+      this.toggleVoiceInput();
       return;
     }
     if (this.busy) return;
@@ -374,7 +495,7 @@ export class HomeView extends Container {
   readonly transcript = new Transcript();
   private readonly tui: TUI;
   private readonly status = new Text("", 0, 0);
-  private readonly input = new Input();
+  private readonly input: Input;
   private readonly modules: ModuleDesc[];
   private readonly provider: ProviderSelection | null;
   private readonly onQuit: () => void;
@@ -390,7 +511,7 @@ export class HomeView extends Container {
     this.provider = opts.provider;
     this.onQuit = opts.onQuit;
 
-    this.input.prompt = "» ";
+    this.input = new Input({ prompt: "» " });
     this.input.onSubmit = (value) => this.submit(value);
     this.input.onEscape = () => {
       if (this.runner.running) {
@@ -425,16 +546,6 @@ export class HomeView extends Container {
   /** The component that owns keyboard input while this view is active. */
   get focusable(): Input {
     return this.input;
-  }
-
-  /** Native-scrollback seam: the transcript is the first child (offset 0). */
-  getNativeScrollbackLiveRegionStart(): number {
-    return this.transcript.getNativeScrollbackLiveRegionStart();
-  }
-
-  /** Stability report: settled rows are byte-stable; forwarded from the transcript. */
-  getRenderStablePrefixRows(): number {
-    return this.transcript.getRenderStablePrefixRows();
   }
 
   private submit(value: string): void {
@@ -475,18 +586,16 @@ export class HomeView extends Container {
 
 /** Module picker: SelectList with type-to-filter. */
 export class ModuleListView extends Container {
-  private readonly tui: TUI;
   private readonly list: SelectList;
 
   constructor(tui: TUI, modules: ModuleDesc[], onPick: (module: ModuleDesc) => void, onCancel: () => void) {
     super();
-    this.tui = tui;
     const items: SelectItem[] = modules.map((m, i) => ({
       value: String(i),
       label: `${m.id}  ${m.title}`,
       description: `${m.layout} · ${m.moduleDir}`,
     }));
-    this.list = new SelectList(items, Math.max(3, tui.terminal.rows - 3), selectTheme, {});
+    this.list = new SelectList(items, Math.max(3, tui.terminal.rows - 3), selectTheme);
     this.list.onSelect = (item) => {
       const m = modules[Number(item.value)];
       if (m) onPick(m);
@@ -497,11 +606,6 @@ export class ModuleListView extends Container {
 
   get focusable(): SelectList {
     return this.list;
-  }
-
-  override render(width: number): readonly string[] {
-    this.list.setMaxVisible(Math.max(3, this.tui.terminal.rows - 3));
-    return super.render(width);
   }
 }
 
@@ -529,22 +633,10 @@ export class LyceumApp extends Container {
     return this.view?.focusable ?? null;
   }
 
-  /** Forward the active view's live-region seam (transcript = the mutable suffix). */
-  getNativeScrollbackLiveRegionStart(): number | undefined {
-    const view = this.view;
-    if (view && "getNativeScrollbackLiveRegionStart" in view) {
-      return view.getNativeScrollbackLiveRegionStart();
-    }
-    return undefined;
-  }
-
-  /** Forward the active view's stability report. */
-  getRenderStablePrefixRows(): number | undefined {
-    const view = this.view;
-    if (view && "getRenderStablePrefixRows" in view) {
-      return view.getRenderStablePrefixRows();
-    }
-    return undefined;
+  /** Ctrl+R from the global input listener: toggle mic capture in a session. */
+  toggleVoiceInput(): boolean {
+    if (this.view instanceof SessionView) return this.view.toggleVoiceInput();
+    return false;
   }
 
   showHome(): void {
@@ -574,6 +666,7 @@ export class LyceumApp extends Container {
         note,
         voice: this.opts.voice,
         speakOptions: this.opts.voiceOptions,
+        transcribeOptions: this.opts.transcribeOptions,
       }),
     );
   }
@@ -589,7 +682,8 @@ export class LyceumApp extends Container {
   }
 
   private swap(view: HomeView | ModuleListView | SessionView): void {
-    this.disposeChildren();
+    if (this.view instanceof SessionView) this.view.cancelPendingVoice();
+    this.clear();
     this.view = view;
     this.addChild(view);
     const focusable = view.focusable;

@@ -1,17 +1,15 @@
-// Transcript regression tests: unbounded render + native-scrollback seams.
+// Transcript regression tests: unbounded render + stable references for the
+// official pi-tui differential renderer.
 //
-// The transcript commits settled rows to terminal scrollback and repaints only
-// the live stream suffix. Scroll state (offsets, followTail) is gone — what
-// must hold instead: settled rows are byte-stable (same references across
-// renders), the seam advances on commit, and the stability report keeps a
-// streamed delta from re-ingesting history.
+// Settled rows are final and keep their string identity across renders (and
+// across live streaming deltas), so TuiMainScreen reuses unchanged rows. The
+// streaming reply is the only mutable suffix and is promoted on commit.
 import { describe, expect, test } from "bun:test";
 import { Transcript } from "../src/tui/App";
 
 function fill(t: Transcript, n: number): void {
   for (let i = 0; i < n; i++) t.add({ who: "note", text: `note ${i}` });
 }
-
 
 describe("Transcript finality", () => {
   test("settled rows are stable: same references across renders", () => {
@@ -47,37 +45,48 @@ describe("Transcript finality", () => {
   });
 });
 
-describe("Transcript scrollback seam", () => {
-  test("no live stream: the whole frame is final (seam at the end)", () => {
+describe("Transcript live suffix", () => {
+  test("live stream renders after settled rows; settled row references stay stable", () => {
     const t = new Transcript();
     fill(t, 5);
-    t.render(80);
-    expect(t.getNativeScrollbackLiveRegionStart()).toBe(5);
-  });
-
-  test("live stream: seam sits at the settled count; live rows are the mutable suffix", () => {
-    const t = new Transcript();
-    fill(t, 5);
+    const settled = t.render(80);
     t.setLive("thinking…");
     const rows = t.render(80);
     expect(rows[rows.length - 1]).toContain("thinking…");
-    expect(t.getNativeScrollbackLiveRegionStart()).toBe(5);
+    expect(rows.length).toBe(6);
+    for (let i = 0; i < settled.length; i++) expect(rows[i]).toBe(settled[i]);
   });
 
-  test("commitLive promotes the stream: seam advances and rows become final", () => {
+  test("streamed deltas repaint only the live suffix", () => {
+    const t = new Transcript();
+    fill(t, 5);
+    t.setLive("thin");
+    const first = t.render(80);
+    t.setLive("thinking harder…");
+    const second = t.render(80);
+    expect(second).not.toBe(first);
+    for (let i = 0; i < 5; i++) expect(second[i]).toBe(first[i]);
+    expect(second[second.length - 1]).toContain("thinking harder…");
+  });
+
+  test("commitLive promotes the stream into a settled row", () => {
     const t = new Transcript();
     fill(t, 5);
     t.setLive("final answer");
     t.commitLive();
     const rows = t.render(80);
     expect(rows[rows.length - 1]).toContain("final answer");
-    expect(t.getNativeScrollbackLiveRegionStart()).toBe(6);
+    expect(rows.length).toBe(6);
     // Promoted rows are byte-stable like any other settled row.
     const again = t.render(80);
     expect(again).toBe(rows);
+    // A subsequent delta does not re-render the committed reply.
+    t.setLive("next reply");
+    const next = t.render(80);
+    for (let i = 0; i < rows.length; i++) expect(next[i]).toBe(rows[i]);
   });
 
-  test("dropLive discards the stream: seam retreats, content is gone", () => {
+  test("dropLive discards the stream, keeping settled content", () => {
     const t = new Transcript();
     fill(t, 5);
     t.setLive("partial");
@@ -85,37 +94,5 @@ describe("Transcript scrollback seam", () => {
     const rows = t.render(80);
     expect(rows.join("\n")).not.toContain("partial");
     expect(rows.length).toBe(5);
-    expect(t.getNativeScrollbackLiveRegionStart()).toBe(5);
-  });
-});
-
-describe("Transcript stability report", () => {
-  test("settled change dumps the report; a clean render restores it", () => {
-    const t = new Transcript();
-    fill(t, 5);
-    t.render(80);
-    // Width-miss render: nothing proven byte-stable yet; the read re-bases.
-    expect(t.getRenderStablePrefixRows()).toBe(0);
-    // Unchanged content: the cached rows are now provably stable.
-    expect(t.getRenderStablePrefixRows()).toBe(5);
-    // A settled change invalidates the prefix: report must read 0…
-    t.add({ who: "note", text: "note 5" });
-    expect(t.getRenderStablePrefixRows()).toBe(0);
-    // …and stays 0 after the re-render (width miss again), then stabilizes.
-    t.render(80);
-    expect(t.getRenderStablePrefixRows()).toBe(0);
-    expect(t.getRenderStablePrefixRows()).toBe(6);
-  });
-
-  test("a streamed delta does not dirty the settled prefix", () => {
-    const t = new Transcript();
-    fill(t, 5);
-    t.render(80);
-    expect(t.getRenderStablePrefixRows()).toBe(0); // first-read re-base
-    expect(t.getRenderStablePrefixRows()).toBe(5); // stable now
-    t.setLive("streaming…");
-    t.render(80);
-    // The engine can keep the settled prefix and re-ingest only the live line.
-    expect(t.getRenderStablePrefixRows()).toBe(5);
   });
 });

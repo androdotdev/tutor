@@ -14,7 +14,9 @@ agent loop.
 ## Features
 
 - **Per-module TUI coach** — open a course, pick a module, chat with the tutor.
-  Live streaming responses, scrollable transcript (Shift+Up/Down, Home/End).
+  Live streaming responses in native terminal scrollback, plus optional voice
+  input (Ctrl+R / `/mic` → Sarvam Saaras STT) and spoken replies (`--voice` →
+  Sarvam Bulbul TTS).
 - **Spoiler-proof** — `solutions/` and `project/solution.js` are mechanically
   gated: the model's `read_file` and `grep` tools refuse them at the code level,
   not just in the prompt.
@@ -44,7 +46,7 @@ lyceum
 ```
 
 Inside the TUI: pick a module, ask about the exercise, let the coach run the
-tests. `Esc` stops a run, `Ctrl+C` quits.
+tests. `Esc` stops a run, `Ctrl+R` toggles microphone input, `Ctrl+C` quits.
 
 ## Course layout
 
@@ -81,6 +83,8 @@ reference).
 | `lyceum new <course-name> [--dir <path>]` | Generate a course: clarify → research → plan → author every module |
 | `lyceum run --voice` | Tutor session that speaks replies aloud (Sarvam Bulbul TTS) |
 | `lyceum speak <text>` | Standalone Sarvam TTS playback (needs `SARVAM_API_KEY`) |
+| `lyceum transcribe <file>` | Transcribe an audio file with Sarvam Saaras STT |
+| `lyceum listen [--seconds <n>]` | Record a short microphone clip and transcribe it (Saaras STT) |
 | `lyceum list` | List the course modules |
 | `lyceum setup` | Write the user config to the XDG config dir (interactive) |
 | `lyceum provider` | Show the resolved LLM provider |
@@ -98,17 +102,20 @@ Resolution order: environment variables win, then the per-user config file.
 | `OPENAI_BASE_URL` | Base URL for an OpenAI-compatible endpoint |
 | `TUTOR_MODEL` | Model id |
 | `OLLAMA_HOST` | Ollama endpoint (implies the Ollama provider) |
-| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS (`speak` / `--voice`) |
+| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS and Saaras STT |
 | `SARVAM_TTS_MODEL` | Optional TTS model override (default `bulbul:v3`) |
 | `SARVAM_TTS_SPEAKER` | Optional Bulbul speaker name |
 | `SARVAM_TTS_LANGUAGE` | Optional BCP-47 language code (default `en-IN`) |
+| `SARVAM_STT_MODEL` | Optional STT model override (default `saaras:v4`) |
+| `SARVAM_STT_MODE` | Optional mode: `transcribe` (default), `translate`, `verbatim`, `translit`, `codemix` |
+| `SARVAM_STT_LANGUAGE` | Optional BCP-47 language code (omitted → auto-detect) |
 | `XDG_CONFIG_HOME` | Config base dir (default `~/.config`) |
 
 Per-user config lives in `~/.config/lyceum/` (or `$XDG_CONFIG_HOME/lyceum`):
 
 ```
 lyceum/
-├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode } }
+├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode, sttModel, sttLanguageCode, sttMode } }
 ├── system-prompt.md   # coaching instructions (8 KB cap)
 └── skills/            # *.md skills, loaded on demand (list_skills / get_skill)
 ```
@@ -130,7 +137,7 @@ packages/
 ├── cli/      # `lyceum` — commander CLI + pi-tui TUI (published as @androff/tutor-ai)
 ├── core/     # spoiler-gated tools: run_tests, read_file, grep
 ├── llms/     # provider gateway (openai / openrouter / ollama)
-├── voice/    # Sarvam Bulbul TTS (`speak()`, CLI `--voice`)
+├── voice/    # Sarvam Bulbul TTS + Saaras STT + microphone capture
 ├── shared/   # course-layout resolver, module types, spoiler checks
 └── web/      # React + Vite landing page (`bun run dev` in packages/web)
 ```
@@ -141,7 +148,7 @@ Requires Bun >= 1.3.14.
 
 ```sh
 bun install
-bun test            # 87 tests: planner, course-builder, author, spoiler gates, provider, history
+bun test            # 157 tests: planner, course-builder, author, spoiler gates, provider, history, TTS/STT, TUI
 bun run typecheck   # tsc --noEmit (typescript 6.0.3, strict)
 bun run lint        # eslint packages
 bun run smoke       # live agent-loop smoke against a mock SSE server

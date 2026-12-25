@@ -18,9 +18,9 @@ import {
   type ResearchReport,
 } from "@tutor/agents";
 import { addModule, buildAuthorTools } from "@tutor/core";
-import { speak } from "@tutor/voice";
+import { MAX_STT_SECONDS, recordAudio, speak, transcribeAudio, transcribeFile } from "@tutor/voice";
 import { findCourseRoot } from "./root";
-import { loadUserConfig, resolveVoiceOptions } from "./config";
+import { loadUserConfig, resolveTranscribeOptions, resolveVoiceOptions } from "./config";
 import { runSetup } from "./setup";
 
 // Read at runtime (not bundled): ../package.json is the package root both in
@@ -30,10 +30,11 @@ const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 const ENV_HELP = `env:
   OPENAI_API_KEY / OPENAI_BASE_URL   (or OLLAMA_HOST)  — the coach's brain
   TUTOR_MODEL                       — model override
-  SARVAM_API_KEY                    — Sarvam TTS (Bulbul) for \`lyceum speak\` / --voice
+  SARVAM_API_KEY                    — Sarvam TTS (Bulbul) + STT (Saaras)
   SARVAM_TTS_MODEL / _SPEAKER / _LANGUAGE — optional Bulbul overrides
+  SARVAM_STT_MODEL / _MODE / _LANGUAGE    — optional Saaras overrides (default saaras:v4, transcribe, auto-detect)
 config (~/.config/lyceum/):
-  config.json                       — provider {apiKey,baseUrl,model} + voice {apiKey,model,speaker,languageCode}
+  config.json                       — provider {apiKey,baseUrl,model} + voice {apiKey,model,speaker,languageCode,sttModel,sttLanguageCode,sttMode}
   system-prompt.md                  — coaching instructions appended to the policy
   skills/*.md                       — skills loaded on demand (list_skills/get_skill)
 env vars win over config.json, key by key.`;
@@ -269,6 +270,69 @@ program
       throw new CliError((err as Error).message);
     }
   });
+
+program
+  .command("transcribe")
+  .description("transcribe an audio file with Sarvam Saaras STT")
+  .argument("<file>", "audio file (wav/mp3/ogg/flac/m4a/webm, up to 30 seconds)")
+  .option("--lang <code>", "BCP-47 language code (default: SARVAM_STT_LANGUAGE or auto-detect)")
+  .option("--model <name>", "STT model (default: SARVAM_STT_MODEL or saaras:v4)")
+  .option("--mode <mode>", "transcribe | translate | verbatim | translit | codemix")
+  .action(
+    async (
+      file: string,
+      opts: { lang?: string; model?: string; mode?: string },
+    ) => {
+      try {
+        const stt = resolveTranscribeOptions(loadUserConfig());
+        const result = await transcribeFile(file, {
+          ...stt,
+          languageCode: opts.lang ?? stt.languageCode,
+          model: opts.model ?? stt.model,
+          mode: opts.mode ?? stt.mode,
+        });
+        console.log(result.transcript);
+      } catch (err) {
+        throw new CliError((err as Error).message);
+      }
+    },
+  );
+
+program
+  .command("listen")
+  .description("record a short clip from the microphone and transcribe it (Sarvam Saaras STT)")
+  .option("--seconds <n>", `recording length in seconds (1-${MAX_STT_SECONDS}, default 8)`, "8")
+  .option("--lang <code>", "BCP-47 language code (default: SARVAM_STT_LANGUAGE or auto-detect)")
+  .option("--model <name>", "STT model (default: SARVAM_STT_MODEL or saaras:v4)")
+  .option("--mode <mode>", "transcribe | translate | verbatim | translit | codemix")
+  .action(
+    async (opts: { seconds?: string; lang?: string; model?: string; mode?: string }) => {
+      const seconds = Number(opts.seconds ?? 8);
+      if (!Number.isFinite(seconds) || seconds < 1) {
+        throw new CliError("--seconds must be a number >= 1");
+      }
+      const duration = Math.max(1, Math.min(seconds, MAX_STT_SECONDS));
+      try {
+        const stt = resolveTranscribeOptions(loadUserConfig());
+        console.log(`recording ${duration}s — speak now…`);
+        const clip = await recordAudio(duration);
+        console.log("transcribing… (Saaras STT)");
+        const result = await transcribeAudio(clip.audio, {
+          ...stt,
+          languageCode: opts.lang ?? stt.languageCode,
+          model: opts.model ?? stt.model,
+          mode: opts.mode ?? stt.mode,
+          filename: clip.filename,
+          mimeType: clip.mimeType,
+        });
+        if (!result.transcript) throw new CliError("no speech detected");
+        console.log(result.transcript);
+      } catch (err) {
+        if (err instanceof CliError) throw err;
+        throw new CliError((err as Error).message);
+      }
+    },
+  );
 
 program
   .command("list")

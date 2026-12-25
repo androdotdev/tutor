@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { SelectItem, TUI } from "@oh-my-pi/pi-tui";
+import type { SelectItem, TUI } from "@earendil-works/pi-tui";
 import { loadHistoryFile, type HistoryTurn, type TutorSession } from "@tutor/agents";
 import type { ModuleDesc } from "@tutor/shared";
 import type { ProviderSelection } from "@tutor/llms";
@@ -82,7 +82,7 @@ describe("openTreeOverlay", () => {
     } as unknown as TUI;
 
     openTreeOverlay(mockTui, turns, (i) => (picked = i));
-    expect(options).toEqual({ fullscreen: true });
+    expect(options).toEqual({ width: "100%", maxHeight: "100%", margin: 0 });
     list?.onSelect?.({ value: "1", label: "sure" });
     expect(picked).toBe(1);
     expect(hidden).toBe(true);

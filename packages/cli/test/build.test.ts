@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import { Transcript, HomeView } from "../src/tui/App";
 import { BuildRunner } from "../src/tui/build";
-import type { TUI } from "@oh-my-pi/pi-tui";
+import type { TUI } from "@earendil-works/pi-tui";
 import type { ProviderSelection } from "@tutor/llms";
 
 const tui = { requestRender() {} } as unknown as TUI;

@@ -1,4 +1,4 @@
-import { Key, matchesKey, ProcessTerminal, Text, TUI } from "@oh-my-pi/pi-tui";
+import { Key, matchesKey, ProcessTerminal, Text, TuiMainScreen, type TUI } from "@earendil-works/pi-tui";
 import { appendFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ModuleDesc } from "@tutor/shared";
@@ -6,7 +6,7 @@ import { resolveCourse } from "@tutor/shared";
 import { resolveProvider } from "@tutor/llms";
 import { createTutorSession } from "@tutor/agents";
 import { fileLogger } from "@tutor/agents";
-import { chatLogPath, resolveVoiceOptions } from "../config";
+import { chatLogPath, resolveTranscribeOptions, resolveVoiceOptions } from "../config";
 import type { UserConfig } from "../config";
 import { LyceumApp } from "./App";
 
@@ -28,7 +28,7 @@ export async function runTui(
     );
   }
 
-  const tui = new TUI(new ProcessTerminal());
+  const tui: TUI = new TuiMainScreen(new ProcessTerminal());
   tui.addChild(new Text("lyceum — Socratic self-learning coach", 0, 0));
 
   const app = new LyceumApp(tui, {
@@ -39,6 +39,7 @@ export async function runTui(
     initialView: opts?.home ? "home" : "picker",
     voice: opts?.voice,
     voiceOptions: resolveVoiceOptions(userConfig),
+    transcribeOptions: resolveTranscribeOptions(userConfig),
     makeSession: (module) => {
       if (!provider) throw new Error("no LLM provider configured");
       const session = createTutorSession({
@@ -98,6 +99,9 @@ export async function runTui(
     if (matchesKey(data, Key.ctrl("c"))) {
       quit();
       return { consume: true };
+    }
+    if (matchesKey(data, Key.ctrl("r"))) {
+      return app.toggleVoiceInput() ? { consume: true } : undefined;
     }
     return undefined;
   });

@@ -21,7 +21,15 @@ export interface SetupResult {
 
 interface ExistingConfig {
   provider?: { apiKey?: string; baseUrl?: string; model?: string };
-  voice?: { apiKey?: string; model?: string; speaker?: string; languageCode?: string };
+  voice?: {
+    apiKey?: string;
+    model?: string;
+    speaker?: string;
+    languageCode?: string;
+    sttModel?: string;
+    sttLanguageCode?: string;
+    sttMode?: string;
+  };
 }
 
 /** Bytes read but not yet consumed by a question (a pipe can deliver several lines at once). */
@@ -108,7 +116,10 @@ export async function runSetup(): Promise<SetupResult> {
   const apiKey = await ask("API key", existing.provider?.apiKey ?? envKey);
   const baseUrl = await ask("Base URL", existing.provider?.baseUrl ?? envBase);
   const model = await ask("Model", existing.provider?.model);
-  const sarvamKey = await ask("Sarvam API key (optional, for Bulbul TTS)", existing.voice?.apiKey ?? envSarvam);
+  const sarvamKey = await ask(
+    "Sarvam API key (optional, for Bulbul TTS + Saaras STT)",
+    existing.voice?.apiKey ?? envSarvam,
+  );
 
   const provider: Record<string, string> = {};
   if (apiKey) provider.apiKey = apiKey;
@@ -120,6 +131,9 @@ export async function runSetup(): Promise<SetupResult> {
   if (existing.voice?.model) voice.model = existing.voice.model;
   if (existing.voice?.speaker) voice.speaker = existing.voice.speaker;
   if (existing.voice?.languageCode) voice.languageCode = existing.voice.languageCode;
+  if (existing.voice?.sttModel) voice.sttModel = existing.voice.sttModel;
+  if (existing.voice?.sttLanguageCode) voice.sttLanguageCode = existing.voice.sttLanguageCode;
+  if (existing.voice?.sttMode) voice.sttMode = existing.voice.sttMode;
 
   const config: Record<string, unknown> = {};
   if (Object.keys(provider).length) config.provider = provider;

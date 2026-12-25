@@ -1,7 +1,7 @@
 // Session-tree navigator (omp /tree, v1): pick an earlier turn, continue from
 // there. Sessions are flat, so "rewind" truncates the history file at the
 // picked turn and rebuilds the session — the coach forgets everything after it.
-import { SelectList, type OverlayHandle, type TUI } from "@oh-my-pi/pi-tui";
+import { SelectList, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
 import { loadHistoryFile, saveHistoryFile, type HistoryTurn } from "@tutor/agents";
 import { selectTheme } from "./theme";
 
@@ -29,8 +29,10 @@ export function openTreeOverlay(
     label: turnLabel(t),
     description: new Date(t.ts).toLocaleString(),
   }));
-  const list = new SelectList(items, Math.max(3, tui.terminal.rows - 2), selectTheme, {});
-  const handle = tui.showOverlay(list, { fullscreen: true });
+  const list = new SelectList(items, Math.max(3, tui.terminal.rows - 2), selectTheme);
+  // Official pi-tui has no `fullscreen` flag: a 100% width/height overlay with
+  // no margin covers the main screen just like the old alt-screen borrow.
+  const handle = tui.showOverlay(list, { width: "100%", maxHeight: "100%", margin: 0 });
   list.onSelect = (item) => {
     handle.hide();
     onPick(Number(item.value));

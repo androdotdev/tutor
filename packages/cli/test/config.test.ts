@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadUserConfig, resolveVoiceOptions } from "../src/config";
+import { loadUserConfig, resolveTranscribeOptions, resolveVoiceOptions } from "../src/config";
 
 let home: string;
 let prev: string | undefined;
@@ -92,6 +92,59 @@ test("parses the voice block and env vars win over it", () => {
       apiKey: "env-sarvam",
       model: "bulbul:v3",
       speaker: "priya",
+      languageCode: "ta-IN",
+    });
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test("parses Saaras STT settings and env vars win over them", () => {
+  writeFileSync(
+    join(home, "lyceum", "config.json"),
+    JSON.stringify({
+      voice: {
+        apiKey: "cfg-sarvam",
+        sttModel: "saaras:v4",
+        sttLanguageCode: "hi-IN",
+        sttMode: "codemix",
+      },
+    }),
+  );
+  const c = loadUserConfig();
+  expect(c.voice).toMatchObject({
+    sttModel: "saaras:v4",
+    sttLanguageCode: "hi-IN",
+    sttMode: "codemix",
+  });
+  const saved = {
+    SARVAM_API_KEY: process.env.SARVAM_API_KEY,
+    SARVAM_STT_MODEL: process.env.SARVAM_STT_MODEL,
+    SARVAM_STT_MODE: process.env.SARVAM_STT_MODE,
+    SARVAM_STT_LANGUAGE: process.env.SARVAM_STT_LANGUAGE,
+  };
+  delete process.env.SARVAM_API_KEY;
+  delete process.env.SARVAM_STT_MODEL;
+  delete process.env.SARVAM_STT_MODE;
+  delete process.env.SARVAM_STT_LANGUAGE;
+  try {
+    expect(resolveTranscribeOptions(c)).toMatchObject({
+      apiKey: "cfg-sarvam",
+      model: "saaras:v4",
+      mode: "codemix",
+      languageCode: "hi-IN",
+    });
+    process.env.SARVAM_API_KEY = "env-sarvam";
+    process.env.SARVAM_STT_MODEL = "saaras:v4";
+    process.env.SARVAM_STT_MODE = "translate";
+    process.env.SARVAM_STT_LANGUAGE = "ta-IN";
+    expect(resolveTranscribeOptions(c)).toMatchObject({
+      apiKey: "env-sarvam",
+      model: "saaras:v4",
+      mode: "translate",
       languageCode: "ta-IN",
     });
   } finally {

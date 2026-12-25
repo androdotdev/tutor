@@ -1,6 +1,6 @@
 // XDG user config for lyceum: ~/.config/lyceum/ (or $XDG_CONFIG_HOME/lyceum).
 //
-//   config.json      { provider: { apiKey, baseUrl, model }, voice: { apiKey, model, speaker, languageCode } }
+//   config.json      { provider: { apiKey, baseUrl, model }, voice: { apiKey, model, speaker, languageCode, sttModel, sttLanguageCode, sttMode } }
 //   system-prompt.md coaching instructions appended to the teaching policy
 //   skills/*.md      skills the tutor can load on demand (lazy: names only
 //                    until get_skill is called; see list_skills/get_skill)
@@ -8,13 +8,19 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ProviderConfig } from "@tutor/llms";
-import type { SpeechOptions } from "@tutor/voice";
+import type { SpeechOptions, TranscriptionOptions } from "@tutor/voice";
 
 export interface VoiceConfig {
   apiKey?: string;
   model?: string;
   speaker?: string;
   languageCode?: string;
+  /** Sarvam Saaras STT model (default saaras:v4). */
+  sttModel?: string;
+  /** Sarvam Saaras BCP-47 language code (omitted -> auto-detect). */
+  sttLanguageCode?: string;
+  /** Sarvam Saaras mode (transcribe/translate/verbatim/translit/codemix). */
+  sttMode?: string;
 }
 
 export interface UserConfig {
@@ -32,6 +38,16 @@ export function resolveVoiceOptions(config: UserConfig): SpeechOptions {
     model: process.env.SARVAM_TTS_MODEL?.trim() || config.voice.model,
     speaker: process.env.SARVAM_TTS_SPEAKER?.trim() || config.voice.speaker,
     languageCode: process.env.SARVAM_TTS_LANGUAGE?.trim() || config.voice.languageCode,
+  };
+}
+
+/** Speech-to-text options for transcribeAudio(): env vars win over config.json, key by key. */
+export function resolveTranscribeOptions(config: UserConfig): TranscriptionOptions {
+  return {
+    apiKey: process.env.SARVAM_API_KEY?.trim() || config.voice.apiKey,
+    model: process.env.SARVAM_STT_MODEL?.trim() || config.voice.sttModel,
+    mode: process.env.SARVAM_STT_MODE?.trim() || config.voice.sttMode,
+    languageCode: process.env.SARVAM_STT_LANGUAGE?.trim() || config.voice.sttLanguageCode,
   };
 }
 
@@ -82,6 +98,9 @@ export function loadUserConfig(): UserConfig {
       voice.model = optionalString(data.voice.model);
       voice.speaker = optionalString(data.voice.speaker);
       voice.languageCode = optionalString(data.voice.languageCode);
+      voice.sttModel = optionalString(data.voice.sttModel);
+      voice.sttLanguageCode = optionalString(data.voice.sttLanguageCode);
+      voice.sttMode = optionalString(data.voice.sttMode);
     }
   } catch {
     // No config.json or invalid JSON: fall through with defaults.

@@ -28,15 +28,16 @@ TUI keys:
 | Key | Action |
 | --- | --- |
 | Up / Down, Enter | Pick a module |
-| Enter | Send the input line |
-| Esc | Stop the in-flight run (or go back) |
-| Shift+Up / Shift+Down | Scroll the transcript |
-| Home / End | Jump to the top / tail of the transcript |
+| Enter | Send the input line (or stop recording while the mic is live) |
+| Ctrl+R | Start / stop microphone input (Sarvam Saaras STT) |
+| `/mic` | Same as Ctrl+R, from the input line |
+| Esc | Stop the in-flight run, cancel recording, or go back |
 | Ctrl+C | Quit |
 
-While the coach is working, the streaming answer renders incrementally; the
-transcript follows the tail automatically (re-engage scroll keys to browse
-history, then press Enter to snap back).
+While the coach is working, the streaming answer renders incrementally and the
+transcript lives in native terminal scrollback (use your terminal/tmux scroll
+for history). Microphone captures are capped at 30 seconds (the REST API
+limit); a completed transcript is sent as your next message automatically.
 
 ### `lyceum new <course-name> [--dir <path>]`
 
@@ -110,11 +111,28 @@ Requires `SARVAM_API_KEY`. Options: `--lang <code>` (BCP-47, default
 Long text is chunked to the API limit and played with the OS audio player
 (ffplay/mpv/paplay/pw-play/aplay on Linux, afplay on macOS).
 
+### `lyceum transcribe <file>`
+
+Transcribe an audio file with Sarvam Saaras STT (requires `SARVAM_API_KEY`).
+Accepts wav/mp3/ogg/flac/m4a/webm/etc., up to 30 seconds per REST request.
+Options: `--lang <code>` (BCP-47; omitted → auto-detect),
+`--model <name>` (default `SARVAM_STT_MODEL` or `saaras:v4`),
+`--mode <mode>` (`transcribe`, `translate`, `verbatim`, `translit`, `codemix`).
+Prints the transcript.
+
+### `lyceum listen [--seconds <n>]`
+
+Record a short clip from the microphone and transcribe it with Saaras STT.
+`--seconds` defaults to 8 and is clamped to 1–30. Uses whichever OS recorder is
+available (`arecord`/`parec`/`pw-record`/`ffmpeg` on Linux, `ffmpeg`/`rec` on
+macOS, `ffmpeg` on Windows). Also accepts `--lang`, `--model`, and `--mode`.
+
 ### `lyceum setup`
 
 Interactively write the user config to the XDG config dir
 (`$XDG_CONFIG_HOME/lyceum/config.json`, default `~/.config/lyceum/config.json`):
-API key, base URL, model, and an optional Sarvam API key for Bulbul TTS.
+API key, base URL, model, and an optional Sarvam API key for Bulbul TTS +
+Saaras STT.
 Current values are shown as defaults, so re-running updates in place;
 `system-prompt.md` is a separate file and is untouched.
 `lyceum provider` afterwards shows the resolved result — remember env vars
@@ -134,10 +152,13 @@ debugging config precedence.
 | `OPENAI_BASE_URL` | Base URL for an OpenAI-compatible endpoint |
 | `TUTOR_MODEL` | Model id (default `gpt-4o-mini`, or `openrouter/free` on OpenRouter) |
 | `OLLAMA_HOST` | Ollama endpoint — implies the Ollama provider |
-| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS (`speak` / `--voice`) |
+| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS and Saaras STT |
 | `SARVAM_TTS_MODEL` | Optional TTS model override (default `bulbul:v3`) |
 | `SARVAM_TTS_SPEAKER` | Optional Bulbul speaker name |
 | `SARVAM_TTS_LANGUAGE` | Optional BCP-47 language code (default `en-IN`) |
+| `SARVAM_STT_MODEL` | Optional STT model override (default `saaras:v4`) |
+| `SARVAM_STT_MODE` | Optional mode: `transcribe` (default), `translate`, `verbatim`, `translit`, `codemix` |
+| `SARVAM_STT_LANGUAGE` | Optional BCP-47 language code (omitted → auto-detect) |
 | `XDG_CONFIG_HOME` | Config base dir (default `~/.config`) |
 
 Environment variables always win over the config file, key by key.
@@ -146,7 +167,7 @@ Environment variables always win over the config file, key by key.
 
 ```
 lyceum/
-├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode } }
+├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode, sttModel, sttLanguageCode, sttMode } }
 ├── system-prompt.md   # coaching instructions appended to the policy (8 KB cap)
 └── skills/            # *.md skills, loaded on demand via list_skills / get_skill
 ```
@@ -156,7 +177,12 @@ lyceum/
 ```json
 {
   "provider": { "apiKey": "sk-...", "baseUrl": "http://127.0.0.1:11434/v1", "model": "llama3.2" },
-  "voice": { "apiKey": "sk_sarvam_...", "languageCode": "en-IN" }
+  "voice": {
+    "apiKey": "sk_sarvam_...",
+    "languageCode": "en-IN",
+    "sttModel": "saaras:v4",
+    "sttMode": "transcribe"
+  }
 }
 ```
 
