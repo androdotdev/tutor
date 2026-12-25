@@ -9,6 +9,7 @@ import { fileLogger } from "@tutor/agents";
 import { chatLogPath, resolveTranscribeOptions, resolveVoiceOptions } from "../config";
 import type { UserConfig } from "../config";
 import { LyceumApp } from "./App";
+import { style } from "./theme";
 
 export async function runTui(
   courseRoot: string,
@@ -29,7 +30,15 @@ export async function runTui(
   }
 
   const tui: TUI = new TuiMainScreen(new ProcessTerminal());
-  tui.addChild(new Text("lyceum — Socratic self-learning coach", 0, 0));
+  if (!opts?.home) {
+    tui.addChild(
+      new Text(
+        `${style.cyan("◆")} ${style.bold("lyceum")}  ${style.dim("Socratic tutor for self-learning courses")}`,
+        2,
+        0,
+      ),
+    );
+  }
 
   const app = new LyceumApp(tui, {
     courseRoot,

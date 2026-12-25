@@ -65,6 +65,18 @@ describe("runHomeCommand", () => {
 });
 
 describe("HomeView", () => {
+  test("welcome banner shows brand, course context, provider and commands", () => {
+    const home = makeHome();
+    const rows = home.transcript.render(80).join("\n");
+    expect(rows).toContain("lyceum");
+    expect(rows).toContain("Socratic tutor");
+    expect(rows).toContain("2 modules");
+    expect(rows).toContain("openai · gpt-x");
+    expect(rows).toContain("/new");
+    expect(rows).toContain("build a course here");
+    expect(rows).not.toContain("lyceum run");
+  });
+
   test("submit /list appends module rows to the transcript", () => {
     const home = makeHome();
     home.focusable.onSubmit?.("/list");

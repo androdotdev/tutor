@@ -5,6 +5,8 @@ import {
   Markdown,
   SelectList,
   Text,
+  truncateToWidth,
+  visibleWidth,
   type Component,
   type SelectItem,
   type TUI,
@@ -84,7 +86,7 @@ const notePrefix = "· ";
  *   identity across live deltas, so TuiMainScreen reuses unchanged rows.
  */
 export class Transcript implements Component {
-  private renderers: Array<{ who: ChatLine["who"]; renderer: Text | Markdown }> = [];
+  private renderers: Array<{ who: ChatLine["who"]; renderer: Component }> = [];
   private live: Markdown | null = null;
   private liveText: string | null = null;
   /** Settled rows cached per render width; cleared when content changes. */
@@ -102,6 +104,13 @@ export class Transcript implements Component {
         renderer: new Text(line.who === "note" ? style.dim(prefix + line.text) : prefix + line.text, 0, 0),
       });
     }
+    this.settledCache.clear();
+    this.frameCache = null;
+  }
+
+  /** Append a pre-styled component block (e.g. the home banner) to the tape. */
+  addBlock(renderer: Component): void {
+    this.renderers.push({ who: "note", renderer });
     this.settledCache.clear();
     this.frameCache = null;
   }
@@ -497,16 +506,93 @@ export function runHomeCommand(
   }
 }
 
-/** Home command surface: app notes transcript + the shared input line. */
+function displayPath(path: string): string {
+  const home = homedir();
+  if (path === home) return "~";
+  if (path.startsWith(home + "/")) return `~${path.slice(home.length)}`;
+  return path;
+}
+
+/** Branded home header: identity, course context, and the command palette. */
+class HomeBanner implements Component {
+  private readonly cache = new Map<number, string[]>();
+
+  constructor(
+    private readonly opts: {
+      courseRoot: string;
+      modules: ModuleDesc[];
+      provider: ProviderSelection | null;
+    },
+  ) {}
+
+  invalidate(): void {
+    this.cache.clear();
+  }
+
+  render(width: number): readonly string[] {
+    const w = Math.max(24, width);
+    const cached = this.cache.get(w);
+    if (cached) return cached;
+
+    const rows: string[] = [];
+    const pad = Math.max(4, w - 4);
+    rows.push(
+      truncateToWidth(
+        `  ${style.cyan("◆")} ${style.bold("lyceum")}  ${style.dim("Socratic tutor for self-learning courses")}`,
+        w,
+      ),
+    );
+    rows.push("");
+    rows.push(`  ${style.dim(truncateToWidth(displayPath(this.opts.courseRoot), pad))}`);
+    const meta = [
+      this.opts.modules.length === 0
+        ? "new course folder"
+        : `${this.opts.modules.length} module${this.opts.modules.length === 1 ? "" : "s"}`,
+      this.opts.provider
+        ? `${this.opts.provider.label} · ${this.opts.provider.modelId}`
+        : "no LLM configured — run lyceum setup",
+    ];
+    rows.push(`  ${style.dim(truncateToWidth(meta.join("  ·  "), pad))}`);
+    rows.push("");
+    rows.push(style.dim(`  ${"─".repeat(Math.max(8, w - 4))}`));
+    rows.push("");
+
+    const commands: Array<[string, string, string]> = [
+      ["/new", "<course name>", "build a course here"],
+      ["/list", "", "browse modules"],
+      ["/provider", "", "show the active LLM"],
+      ["/help", "", "commands and keys"],
+    ];
+    const labels = commands.map(([cmd, arg]) => (arg ? `${cmd} ${arg}` : cmd));
+    const labelWidth = Math.max(...labels.map((l) => visibleWidth(l)));
+    for (let i = 0; i < commands.length; i++) {
+      const [cmd, arg, desc] = commands[i];
+      const label = style.cyan(cmd) + (arg ? ` ${style.dim(arg)}` : "");
+      const gap = " ".repeat(labelWidth - visibleWidth(labels[i]) + 3);
+      rows.push(`  ${label}${gap}${style.dim(desc)}`);
+    }
+    rows.push("");
+    const hint = this.opts.modules.length
+      ? "open a module directly: lyceum <module>  ·  /list shows ids"
+      : "start with /new <course name> — clarify, research, plan, author";
+    rows.push(`  ${style.dim(truncateToWidth(hint, pad))}`);
+    rows.push("");
+    this.cache.set(w, rows);
+    return rows;
+  }
+}
+
+/** Home command surface: branded welcome + notes transcript + input line. */
 export class HomeView extends Container {
   readonly transcript = new Transcript();
   private readonly tui: TUI;
-  private readonly status = new Text("", 0, 0);
+  private readonly status = new Text("", 2, 0);
   private readonly input: Input;
   private readonly modules: ModuleDesc[];
   private readonly provider: ProviderSelection | null;
   private readonly onQuit: () => void;
   private readonly runner: BuildRunner;
+  private readonly idleStatus = style.dim("Esc quit  ·  Ctrl+C quit");
 
   constructor(
     tui: TUI,
@@ -518,7 +604,11 @@ export class HomeView extends Container {
     this.provider = opts.provider;
     this.onQuit = opts.onQuit;
 
-    this.input = new Input({ prompt: "» " });
+    this.input = new Input({
+      prompt: style.cyan("  ❯ "),
+      placeholder: "Type a command, or /new <course name>",
+      placeholderStyle: style.dim,
+    });
     this.input.onSubmit = (value) => this.submit(value);
     this.input.onEscape = () => {
       if (this.runner.running) {
@@ -536,18 +626,21 @@ export class HomeView extends Container {
         this.status.setText(text);
         this.tui.requestRender();
       },
-      idleStatus: style.dim("home — /list · /provider · /new · /help · Esc quits"),
+      idleStatus: this.idleStatus,
     });
 
     this.addChild(this.transcript);
     this.addChild(this.status);
     this.addChild(this.input);
 
-    this.transcript.add({
-      who: "note",
-      text: "lyceum — Socratic self-learning coach. /new builds a course here · /list shows module ids · /provider shows the LLM · /help lists commands · `lyceum <module>` opens a session.",
-    });
-    this.status.setText(style.dim("home — /list · /provider · /new · /help · Esc quits"));
+    this.transcript.addBlock(
+      new HomeBanner({
+        courseRoot: opts.courseRoot,
+        modules: this.modules,
+        provider: this.provider,
+      }),
+    );
+    this.status.setText(this.idleStatus);
   }
 
   /** The component that owns keyboard input while this view is active. */
