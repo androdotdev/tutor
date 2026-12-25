@@ -1,6 +1,6 @@
 {
   "name": "@androff/tutor-ai",
-  "version": "0.3.12",
+  "version": "0.3.13",
   "type": "module",
   "bin": {
     "lyceum": "dist/bin.js"
