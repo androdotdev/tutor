@@ -20,7 +20,8 @@ Requires Bun >= 1.3.14 at runtime (the bundled binary is a Bun script).
 
 Open the Socratic TUI. With no argument you get the module picker; pass a
 module id, directory, or title to jump straight into a session. Bare `lyceum`
-is an alias for `lyceum run`.
+opens the home surface. Add `--voice` to speak each tutor reply aloud with
+Sarvam Bulbul TTS (requires `SARVAM_API_KEY`).
 
 TUI keys:
 
@@ -81,7 +82,6 @@ Options:
 | `--yes` | Skip clarifying questions |
 | `--no-research` | Skip the web research stage |
 | `--log` | Capture the full model stream to `.lyceum/new.log` (dev/testing) |
-| `--stub` | Scaffold an empty course (no LLM) at `--dir` or cwd |
 
 `--log` appends the raw stream of every stage (clarify, research, plan, and
 each author session) to `.lyceum/new.log`: reasoning and answer text verbatim,
@@ -99,17 +99,26 @@ prompt is the new module's title (`lyceum new Query params`).
 
 ### `lyceum list`
 
-List the course's modules (id, title, topic) and the course root.
+List the course's modules (id, title, topic) and the course root. The course
+root is the nearest ancestor containing `lyceum.yaml` or `modules/`.
+
+### `lyceum speak <text>`
+
+Speak text aloud via Sarvam Bulbul TTS (standalone check for `--voice`).
+Requires `SARVAM_API_KEY`. Options: `--lang <code>` (BCP-47, default
+`SARVAM_TTS_LANGUAGE` or `en-IN`), `--speaker <name>`, `--model <name>`.
+Long text is chunked to the API limit and played with the OS audio player
+(ffplay/mpv/paplay/pw-play/aplay on Linux, afplay on macOS).
 
 ### `lyceum setup`
 
 Interactively write the user config to the XDG config dir
 (`$XDG_CONFIG_HOME/lyceum/config.json`, default `~/.config/lyceum/config.json`):
-API key, base URL, model, and default course directory. Current values are
-shown as defaults, so re-running updates in place; `system-prompt.md` and other
-existing settings are preserved. `lyceum provider` afterwards shows the
-resolved result — remember env vars (`OPENAI_API_KEY`, `OPENAI_BASE_URL`,
-`TUTOR_MODEL`, `OLLAMA_HOST`) still win over the config file.
+API key, base URL, model. Current values are shown as defaults, so re-running
+updates in place; `system-prompt.md` is a separate file and is untouched.
+`lyceum provider` afterwards shows the resolved result — remember env vars
+(`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `TUTOR_MODEL`, `OLLAMA_HOST`) still win
+over the config file.
 
 ### `lyceum provider`
 
@@ -124,6 +133,10 @@ debugging config precedence.
 | `OPENAI_BASE_URL` | Base URL for an OpenAI-compatible endpoint |
 | `TUTOR_MODEL` | Model id (default `gpt-4o-mini`, or `openrouter/free` on OpenRouter) |
 | `OLLAMA_HOST` | Ollama endpoint — implies the Ollama provider |
+| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS (`speak` / `--voice`) |
+| `SARVAM_TTS_MODEL` | Optional TTS model override (default `bulbul:v3`) |
+| `SARVAM_TTS_SPEAKER` | Optional Bulbul speaker name |
+| `SARVAM_TTS_LANGUAGE` | Optional BCP-47 language code (default `en-IN`) |
 | `XDG_CONFIG_HOME` | Config base dir (default `~/.config`) |
 
 Environment variables always win over the config file, key by key.
@@ -132,8 +145,8 @@ Environment variables always win over the config file, key by key.
 
 ```
 lyceum/
-├── config.json        # { "provider": { apiKey, baseUrl, model }, "defaultCourse", "systemPrompt" }
-├── system-prompt.md   # coaching instructions appended to the policy (8 KB cap, wins over the JSON key)
+├── config.json        # { "provider": { apiKey, baseUrl, model } }
+├── system-prompt.md   # coaching instructions appended to the policy (8 KB cap)
 └── skills/            # *.md skills, loaded on demand via list_skills / get_skill
 ```
 
@@ -141,8 +154,7 @@ lyceum/
 
 ```json
 {
-  "provider": { "apiKey": "sk-...", "baseUrl": "http://127.0.0.1:11434/v1", "model": "llama3.2" },
-  "defaultCourse": "/home/you/courses/express"
+  "provider": { "apiKey": "sk-...", "baseUrl": "http://127.0.0.1:11434/v1", "model": "llama3.2" }
 }
 ```
 

@@ -26,7 +26,7 @@
     },
     "packages/cli": {
       "name": "@androff/tutor-ai",
-      "version": "0.3.7",
+      "version": "0.3.8",
       "bin": {
         "lyceum": "dist/bin.js",
       },
@@ -68,6 +68,10 @@
     },
     "packages/shared": {
       "name": "@tutor/shared",
+      "version": "0.0.0",
+    },
+    "packages/voice": {
+      "name": "@tutor/voice",
       "version": "0.0.0",
     },
     "packages/web": {
@@ -399,6 +403,8 @@
     "@tutor/sdk": ["@tutor/sdk@workspace:packages/sdk"],
 
     "@tutor/shared": ["@tutor/shared@workspace:packages/shared"],
+
+    "@tutor/voice": ["@tutor/voice@workspace:packages/voice"],
 
     "@tutor/web": ["@tutor/web@workspace:packages/web"],
 

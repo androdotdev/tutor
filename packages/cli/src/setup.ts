@@ -21,8 +21,6 @@ export interface SetupResult {
 
 interface ExistingConfig {
   provider?: { apiKey?: string; baseUrl?: string; model?: string };
-  defaultCourse?: string;
-  systemPrompt?: string;
 }
 
 /** Bytes read but not yet consumed by a question (a pipe can deliver several lines at once). */
@@ -94,8 +92,8 @@ function loadExisting(): ExistingConfig {
 }
 
 /**
- * Prompt for apiKey / baseUrl / model / defaultCourse and write config.json,
- * preserving any existing systemPrompt and untouched provider fields.
+ * Prompt for apiKey / baseUrl / model and write config.json. Coaching prompts
+ * live in system-prompt.md and are never duplicated into config.json.
  */
 export async function runSetup(): Promise<SetupResult> {
   const dir = configDir();
@@ -107,7 +105,6 @@ export async function runSetup(): Promise<SetupResult> {
   const apiKey = await ask("API key", existing.provider?.apiKey ?? envKey);
   const baseUrl = await ask("Base URL", existing.provider?.baseUrl ?? envBase);
   const model = await ask("Model", existing.provider?.model);
-  const defaultCourse = await ask("Default course directory", existing.defaultCourse);
 
   const provider: Record<string, string> = {};
   if (apiKey) provider.apiKey = apiKey;
@@ -116,8 +113,6 @@ export async function runSetup(): Promise<SetupResult> {
 
   const config: Record<string, unknown> = {};
   if (Object.keys(provider).length) config.provider = provider;
-  if (defaultCourse) config.defaultCourse = defaultCourse;
-  if (existing.systemPrompt) config.systemPrompt = existing.systemPrompt;
 
   mkdirSync(dir, { recursive: true });
   const path = join(dir, "config.json");

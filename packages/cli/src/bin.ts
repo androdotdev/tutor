@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { Command, CommanderError } from "commander";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { resolveCourse, findModule, type ModuleDesc } from "@tutor/shared";
 import { resolveProvider, type ProviderSelection } from "@tutor/llms";
 import {
@@ -17,12 +17,11 @@ import {
   type BuildCourseResult,
   type ResearchReport,
 } from "@tutor/agents";
-import { addModule, buildAuthorTools, scaffoldCourse } from "@tutor/core";
+import { addModule, buildAuthorTools } from "@tutor/core";
+import { speak } from "@tutor/voice";
 import { findCourseRoot } from "./root";
 import { loadUserConfig } from "./config";
 import { runSetup } from "./setup";
-
-const userConfig = loadUserConfig();
 
 // Read at runtime (not bundled): ../package.json is the package root both in
 // the repo (packages/cli/) and in the installed npm package (dist/).
@@ -31,10 +30,13 @@ const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 const ENV_HELP = `env:
   OPENAI_API_KEY / OPENAI_BASE_URL   (or OLLAMA_HOST)  — the coach's brain
   TUTOR_MODEL                       — model override
-config (~/.config/lyceum/, env vars win):
-  config.json                       — provider {apiKey,baseUrl,model} + defaultCourse
+  SARVAM_API_KEY                    — Sarvam TTS (Bulbul) for \`lyceum speak\` / --voice
+  SARVAM_TTS_MODEL / _SPEAKER / _LANGUAGE — optional Bulbul overrides
+config (~/.config/lyceum/):
+  config.json                       — provider {apiKey,baseUrl,model}
   system-prompt.md                  — coaching instructions appended to the policy
-  skills/*.md                       — skills loaded on demand (list_skills/get_skill)`;
+  skills/*.md                       — skills loaded on demand (list_skills/get_skill)
+env vars win over config.json, key by key.`;
 
 /** A command failure with a specific process exit code. */
 class CliError extends Error {
@@ -44,23 +46,22 @@ class CliError extends Error {
 }
 
 async function loadCourse(): Promise<{ courseRoot: string; modules: ModuleDesc[] }> {
-  // Precedence: cwd discovery (walk-up for a modules/ dir) > XDG config defaultCourse.
-  const courseRoot = findCourseRoot(process.cwd()) ?? userConfig.defaultCourse;
+  // Course root = nearest ancestor with lyceum.yaml or modules/ (cwd starts the walk).
+  const courseRoot = findCourseRoot(process.cwd());
   if (!courseRoot) {
-    throw new CliError("no course root found (no ./modules directory). cd into the course or set defaultCourse in config.");
+    throw new CliError("no course root found (no lyceum.yaml or ./modules directory). cd into the course.");
   }
   const modules = await resolveCourse(courseRoot);
   return { courseRoot, modules };
 }
 
-async function launchTui(moduleArg?: string, opts?: { home?: boolean }): Promise<void> {
+async function launchTui(moduleArg?: string, opts?: { home?: boolean; voice?: boolean }): Promise<void> {
   // Home works in ANY folder — including a fresh course-building folder with
   // no modules/ yet (the /new pipeline creates it). Only `run` (picker/chat)
   // and direct module sessions require a resolved course root.
-  const courseRoot =
-    findCourseRoot(process.cwd()) ?? userConfig.defaultCourse ?? (opts?.home ? process.cwd() : null);
+  const courseRoot = findCourseRoot(process.cwd()) ?? (opts?.home ? process.cwd() : null);
   if (!courseRoot) {
-    throw new CliError("no course root found (no ./modules directory). cd into the course or set defaultCourse in config.");
+    throw new CliError("no course root found (no lyceum.yaml or ./modules directory). cd into the course.");
   }
   const modules = await resolveCourse(courseRoot);
   if (!modules.length && !opts?.home) throw new CliError(`no modules found in ${courseRoot}/modules`);
@@ -75,7 +76,7 @@ async function launchTui(moduleArg?: string, opts?: { home?: boolean }): Promise
   // headless commands (list/test/new/provider) and out of the tsup entry
   // graph; static import would pull the terminal stack into every invocation.
   const { runTui } = await import("./tui/main");
-  await runTui(courseRoot, initial, userConfig, { home: opts?.home });
+  await runTui(courseRoot, initial, loadUserConfig(), { home: opts?.home, voice: opts?.voice });
 }
 
 const program = new Command("lyceum")
@@ -142,17 +143,14 @@ program
   .description("generate a course from a course name: clarify → research → plan → author every module")
   .argument("[course...]", "course name — every word is the name, no quotes needed, e.g. make a docker course (a module title in append mode)")
   .option("--dir <path>", "course directory (default: current directory)")
-  .option("--name <name>", "course display name (stub mode)")
-  .option("--topic <topic>", "course topic (stub mode)")
   .option("--modules <n>", "override the module count (2-8)")
   .option("--yes", "skip clarifying questions")
-  .option("--stub", "scaffold empty modules only (no LLM)")
   .option("--no-research", "skip the web research stage")
   .option("--log", "capture the full model stream to .lyceum/new.log (dev/testing)")
   .action(
     async (
       promptArgs: string[] | undefined,
-      opts: { dir?: string; name?: string; topic?: string; modules?: string; yes?: boolean; stub?: boolean; research?: boolean; log?: boolean },
+      opts: { dir?: string; modules?: string; yes?: boolean; research?: boolean; log?: boolean },
     ) => {
       // Variadic positionals are joined into ONE prompt: `lyceum new make a
       // docker course` must not become prompt="make", dir="a" with the rest
@@ -164,25 +162,10 @@ program
       // --log: fresh .lyceum/new.log per run, appended by every stage.
       const logFile = opts.log ? openLogFile(targetDir) : undefined;
 
-      // --stub: deterministic scaffold, no LLM. Course directory is --dir (or
-      // cwd); a positional is the prompt and is ignored here.
-      if (opts.stub) {
-        const name =
-          opts.name ?? basename(targetDir).replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-        const created = await scaffoldCourse(
-          { name, topic: opts.topic, moduleCount: Number.isFinite(moduleCount ?? NaN) ? moduleCount : 3 },
-          targetDir,
-        );
-        console.log(`course "${name}" scaffolded at ${targetDir}`);
-        for (const m of created.modules) console.log(`  ${m.id}  ${m.title}`);
-        console.log(`Open it:  cd ${targetDir} && lyceum`);
-        return;
-      }
-
       if (!prompt) {
         throw new CliError("new needs a course name — e.g. lyceum new Express routing for beginners");
       }
-      const provider = resolveProvider(userConfig.provider);
+      const provider = resolveProvider(loadUserConfig().provider);
       if (!provider) throw new CliError("new needs an LLM — set OPENAI_API_KEY or OLLAMA_HOST");
       console.log(`lyceum ${VERSION} — course: "${prompt}" — ${provider.label} (${provider.modelId})`);
 
@@ -260,7 +243,30 @@ program
   .command("run")
   .description("launch the Socratic TUI")
   .argument("[module]", "module id, directory, or title to open directly")
-  .action((moduleArg?: string) => launchTui(moduleArg));
+  .option("--voice", "speak the tutor's replies aloud (Sarvam TTS; needs SARVAM_API_KEY)")
+  .action((moduleArg?: string, opts?: { voice?: boolean }) => launchTui(moduleArg, { voice: opts?.voice }));
+
+program
+  .command("speak")
+  .description("speak text aloud with Sarvam TTS (Bulbul)")
+  .argument("<text...>", "text to speak")
+  .option("--lang <code>", "BCP-47 language code (default: SARVAM_TTS_LANGUAGE or en-IN)")
+  .option("--speaker <name>", "voice speaker name (default: model default)")
+  .option("--model <name>", "TTS model (default: SARVAM_TTS_MODEL or API default bulbul:v3)")
+  .action(async (textArgs: string[] | undefined, opts: { lang?: string; speaker?: string; model?: string }) => {
+    const text = (textArgs ?? []).join(" ");
+    if (!text.trim()) throw new CliError("speak needs text — e.g. lyceum speak hello there");
+    try {
+      const clips = await speak(text, {
+        languageCode: opts.lang,
+        speaker: opts.speaker,
+        model: opts.model,
+      });
+      console.log(`spoke ${text.length} chars (${clips.length} clip${clips.length === 1 ? "" : "s"})`);
+    } catch (err) {
+      throw new CliError((err as Error).message);
+    }
+  });
 
 program
   .command("list")
@@ -276,7 +282,7 @@ program
   .command("provider")
   .description("show the resolved LLM provider")
   .action(() => {
-    const p = resolveProvider(userConfig.provider);
+    const p = resolveProvider(loadUserConfig().provider);
     console.log(p ? `provider=${p.label} model=${p.modelId} base=${p.baseUrl}` : "none configured");
   });
 

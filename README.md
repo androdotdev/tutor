@@ -68,9 +68,8 @@ course/
 └── PROGRESS.md           # Learn-in-Public progress notes (optional)
 ```
 
-Scaffold an empty course with `lyceum new --stub --dir <path>`. Generate a
-full course from a name with `lyceum new <course-name> [--dir <path>]` —
-every positional word is part of the name (no quoting needed), then the
+Generate a full course from a name with `lyceum new <course-name> [--dir <path>]`
+— every positional word is part of the name (no quoting needed), then the
 pipeline clarifies, researches, plans, and authors every module (see the CLI
 reference).
 
@@ -80,7 +79,8 @@ reference).
 | --- | --- |
 | `lyceum` / `lyceum run [module]` | Open the Socratic TUI (optionally straight into a module) |
 | `lyceum new <course-name> [--dir <path>]` | Generate a course: clarify → research → plan → author every module |
-| `lyceum new --stub [--dir <path>]` | Scaffold an empty course (no LLM) |
+| `lyceum run --voice` | Tutor session that speaks replies aloud (Sarvam Bulbul TTS) |
+| `lyceum speak <text>` | Standalone Sarvam TTS playback (needs `SARVAM_API_KEY`) |
 | `lyceum list` | List the course modules |
 | `lyceum setup` | Write the user config to the XDG config dir (interactive) |
 | `lyceum provider` | Show the resolved LLM provider |
@@ -98,14 +98,18 @@ Resolution order: environment variables win, then the per-user config file.
 | `OPENAI_BASE_URL` | Base URL for an OpenAI-compatible endpoint |
 | `TUTOR_MODEL` | Model id |
 | `OLLAMA_HOST` | Ollama endpoint (implies the Ollama provider) |
+| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS (`speak` / `--voice`) |
+| `SARVAM_TTS_MODEL` | Optional TTS model override (default `bulbul:v3`) |
+| `SARVAM_TTS_SPEAKER` | Optional Bulbul speaker name |
+| `SARVAM_TTS_LANGUAGE` | Optional BCP-47 language code (default `en-IN`) |
 | `XDG_CONFIG_HOME` | Config base dir (default `~/.config`) |
 
 Per-user config lives in `~/.config/lyceum/` (or `$XDG_CONFIG_HOME/lyceum`):
 
 ```
 lyceum/
-├── config.json        # { "provider": { apiKey, baseUrl, model }, "defaultCourse", "systemPrompt" }
-├── system-prompt.md   # coaching instructions (wins over the config.json key, 8 KB cap)
+├── config.json        # { "provider": { apiKey, baseUrl, model } }
+├── system-prompt.md   # coaching instructions (8 KB cap)
 └── skills/            # *.md skills, loaded on demand (list_skills / get_skill)
 ```
 
@@ -126,6 +130,7 @@ packages/
 ├── cli/      # `lyceum` — commander CLI + pi-tui TUI (published as @androff/tutor-ai)
 ├── core/     # spoiler-gated tools: run_tests, read_file, grep
 ├── llms/     # provider gateway (openai / openrouter / ollama)
+├── voice/    # Sarvam Bulbul TTS (`speak()`, CLI `--voice`)
 ├── shared/   # course-layout resolver, module types, spoiler checks
 └── web/      # React + Vite landing page (`bun run dev` in packages/web)
 ```

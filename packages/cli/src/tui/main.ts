@@ -14,7 +14,7 @@ export async function runTui(
   courseRoot: string,
   initialModule: ModuleDesc | undefined,
   userConfig: UserConfig,
-  opts?: { home?: boolean },
+  opts?: { home?: boolean; voice?: boolean },
 ): Promise<void> {
   const modules = await resolveCourse(courseRoot);
   // Home works without modules (fresh course-building folder); the picker and
@@ -37,6 +37,7 @@ export async function runTui(
     provider,
     initialModule,
     initialView: opts?.home ? "home" : "picker",
+    voice: opts?.voice,
     makeSession: (module) => {
       if (!provider) throw new Error("no LLM provider configured");
       const session = createTutorSession({

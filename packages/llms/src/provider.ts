@@ -17,6 +17,13 @@ export interface ProviderSelection {
 
 const ENV = (k: string) => process.env[k] ?? undefined;
 
+/** Built-in provider defaults: user config overrides them, env vars override both. */
+export const DEFAULT_PROVIDER_CONFIG = {
+  openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free" },
+  ollama: { model: "llama3.2" },
+} as const;
+
 /** Values from the user's XDG config file; env vars take precedence per key. */
 export interface ProviderConfig {
   apiKey?: string;
@@ -30,14 +37,11 @@ export function resolveProvider(config?: ProviderConfig): ProviderSelection | nu
   const openaiKey = ENV("OPENAI_API_KEY") ?? config?.apiKey;
   if (openaiKey) {
     const isOpenRouter = openaiKey.startsWith("sk-or-");
+    const defaults = isOpenRouter ? DEFAULT_PROVIDER_CONFIG.openrouter : DEFAULT_PROVIDER_CONFIG.openai;
     return {
       provider: "openai",
-      modelId: ENV("TUTOR_MODEL") ?? config?.model ?? (isOpenRouter ? "openrouter/free" : "gpt-4o-mini"),
-      baseUrl: (
-        ENV("OPENAI_BASE_URL") ??
-        config?.baseUrl ??
-        (isOpenRouter ? "https://openrouter.ai/api/v1" : "https://api.openai.com/v1")
-      ).replace(/\/+$/, ""),
+      modelId: ENV("TUTOR_MODEL") ?? config?.model ?? defaults.model,
+      baseUrl: (ENV("OPENAI_BASE_URL") ?? config?.baseUrl ?? defaults.baseUrl).replace(/\/+$/, ""),
       label: isOpenRouter ? "openrouter" : "openai",
       apiKey: openaiKey,
     };
@@ -48,7 +52,7 @@ export function resolveProvider(config?: ProviderConfig): ProviderSelection | nu
     const host = ollama.replace(/\/+$/, "");
     return {
       provider: "ollama",
-      modelId: ENV("TUTOR_MODEL") ?? config?.model ?? "llama3.2",
+      modelId: ENV("TUTOR_MODEL") ?? config?.model ?? DEFAULT_PROVIDER_CONFIG.ollama.model,
       baseUrl: /\/v1$/.test(host) ? host : `${host}/v1`,
       label: "ollama",
     };

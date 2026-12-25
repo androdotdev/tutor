@@ -11,6 +11,7 @@ const workspaceAlias = {
   "@tutor/core": `${pkgDir}../core/src/index.ts`,
   "@tutor/llms": `${pkgDir}../llms/src/index.ts`,
   "@tutor/agents": `${pkgDir}../agents/src/index.ts`,
+  "@tutor/voice": `${pkgDir}../voice/src/index.ts`,
 };
 
 export default defineConfig({

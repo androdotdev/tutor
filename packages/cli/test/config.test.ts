@@ -1,5 +1,5 @@
 // XDG config loader tests: missing files are not errors, per-key env fallback
-// lives in the provider resolver, system-prompt.md wins over the JSON key.
+// lives in the provider resolver, coaching prompt lives only in system-prompt.md.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +29,6 @@ test("no config dir -> empty config, never throws", () => {
   const c = loadUserConfig();
   expect(c.provider).toEqual({});
   expect(c.systemPrompt).toBeUndefined();
-  expect(c.defaultCourse).toBeUndefined();
   expect(c.skillsDir).toBe(join(home, "lyceum", "skills"));
 });
 
@@ -40,7 +39,7 @@ test("invalid config.json is ignored, not fatal", () => {
   expect(c.provider).toEqual({});
 });
 
-test("parses config.json provider + defaultCourse", () => {
+test("parses config.json provider and ignores removed keys", () => {
   writeFileSync(
     join(home, "lyceum", "config.json"),
     JSON.stringify({
@@ -51,12 +50,14 @@ test("parses config.json provider + defaultCourse", () => {
   );
   const c = loadUserConfig();
   expect(c.provider).toEqual({ apiKey: "k", baseUrl: "https://x/v1", model: "m" });
-  expect(c.defaultCourse).toBe("/courses/express");
   expect(c.systemPrompt).toBeUndefined();
+  expect("defaultCourse" in c).toBe(false);
 });
 
-test("system-prompt.md wins over config.json systemPrompt", () => {
+test("ignores config.json systemPrompt; system-prompt.md is the only source", () => {
   writeFileSync(join(home, "lyceum", "config.json"), JSON.stringify({ systemPrompt: "json prompt" }));
+  const withoutFile = loadUserConfig();
+  expect(withoutFile.systemPrompt).toBeUndefined();
   writeFileSync(join(home, "lyceum", "system-prompt.md"), "file prompt");
   const c = loadUserConfig();
   expect(c.systemPrompt).toBe("file prompt");

@@ -12,6 +12,7 @@ import {
 import type { ModuleDesc } from "@tutor/shared";
 import type { TutorSession, TutorRuntimeEvent } from "@tutor/agents";
 import type { ProviderSelection } from "@tutor/llms";
+import { speak } from "@tutor/voice";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { markdownTheme, selectTheme, style } from "./theme";
@@ -41,6 +42,8 @@ export interface LyceumAppOptions {
   initialModule?: ModuleDesc;
   /** Bare `lyceum` opens the home command surface; `lyceum run` keeps the picker. */
   initialView?: "home" | "picker";
+  /** Speak tutor replies aloud via Sarvam TTS (`lyceum run --voice`). */
+  voice?: boolean;
   onQuit: () => void;
 }
 
@@ -174,6 +177,7 @@ export class SessionView extends Container {
   private readonly module: ModuleDesc;
   private readonly onBack: () => void;
   private readonly onRewind: (index: number) => void;
+  private readonly voice: boolean;
   private busy = false;
 
   constructor(
@@ -186,6 +190,8 @@ export class SessionView extends Container {
       onRewind: (index: number) => void;
       /** Optional note appended after history replay (e.g. "rewound"). */
       note?: string;
+      /** Speak each completed tutor reply via Sarvam TTS. */
+      voice?: boolean;
     },
   ) {
     super();
@@ -194,6 +200,7 @@ export class SessionView extends Container {
     this.module = opts.module;
     this.onBack = opts.onBack;
     this.onRewind = opts.onRewind;
+    this.voice = opts.voice ?? false;
 
     this.input.prompt = style.bold(userPrefix.trimEnd() + " ");
     this.input.onSubmit = (value) => void this.submit(value);
@@ -291,7 +298,16 @@ export class SessionView extends Container {
     try {
       // Events (run-finished) commit the streamed reply; ask() only throws on
       // genuinely failed runs, which surface as an error note below.
-      await this.session.ask(text);
+      const answer = await this.session.ask(text);
+      if (this.voice && answer.trim()) {
+        this.status.setText(style.yellow("speaking reply… (Sarvam TTS)"));
+        this.tui.requestRender();
+        try {
+          await speak(answer);
+        } catch (err) {
+          this.transcript.add({ who: "note", text: `voice error: ${(err as Error).message}` });
+        }
+      }
     } catch (err) {
       this.transcript.add({ who: "note", text: `coach error: ${formatVerboseError(err)}` });
     } finally {
@@ -333,7 +349,7 @@ export function runHomeCommand(
   switch (name) {
     case "/list":
       if (!ctx.modules.length) {
-        return ["no modules found — cd into a course or set defaultCourse in config"];
+        return ["no modules found — cd into a course"];
       }
       return ["modules:", ...ctx.modules.map((m) => `  ${m.id} — ${m.title} (${m.layout} · ${m.moduleDir})`)];
     case "/provider": {
@@ -550,6 +566,7 @@ export class LyceumApp extends Container {
         onBack: () => this.showList(),
         onRewind: (index) => this.rewindSession(module, index),
         note,
+        voice: this.opts.voice,
       }),
     );
   }

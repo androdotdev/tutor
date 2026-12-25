@@ -12,6 +12,7 @@
     "@tutor/shared": "*",
     "@tutor/core": "*",
     "@tutor/llms": "*",
-    "@tutor/agents": "*"
+    "@tutor/agents": "*",
+    "@tutor/voice": "*"
   }
 }
