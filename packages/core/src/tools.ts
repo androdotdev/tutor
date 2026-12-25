@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { Type, type Static } from "@earendil-works/pi-ai";
+import { obj, str, type Static } from "@earendil-works/pi-schema";
 import { isSpoiler, REDACTED_MESSAGE, type ModuleDesc } from "@tutor/shared";
 import { join, dirname, basename, relative, sep } from "node:path";
 import { mkdir, readFile, realpath, readdir, writeFile } from "node:fs/promises";
@@ -50,7 +50,7 @@ function runCommand(cwd: string, cmd: string, args: string[]): Promise<{ code: n
   });
 }
 
-const runTestsParams = Type.Object({ module: Type.String() });
+const runTestsParams = obj({ module: str() });
 
 export function buildTools(ctx: TutorContext) {
   const courseRoot = ctx.courseRoot;
@@ -74,7 +74,7 @@ export function buildTools(ctx: TutorContext) {
     },
   };
 
-  const readFileParams = Type.Object({ path: Type.String() });
+  const readFileParams = obj({ path: str() });
 
   const read_file: PiAgentTool<typeof readFileParams> = {
     name: "read_file",
@@ -119,7 +119,7 @@ export function buildTools(ctx: TutorContext) {
   /** Max chars of a matched line relayed to the model. */
   const MAX_GREP_LINE = 200;
 
-  const grepParams = Type.Object({ pattern: Type.String() });
+  const grepParams = obj({ pattern: str() });
 
   const grep: PiAgentTool<typeof grepParams> = {
     name: "grep",
@@ -193,7 +193,7 @@ export function buildTools(ctx: TutorContext) {
 
   const MAX_SKILL = 8_000; // chars of a skill's content relayed to the model
 
-  const listSkillsParams = Type.Object({});
+  const listSkillsParams = obj({});
 
   const list_skills: PiAgentTool<typeof listSkillsParams> = {
     name: "list_skills",
@@ -216,7 +216,7 @@ export function buildTools(ctx: TutorContext) {
     },
   };
 
-  const getSkillParams = Type.Object({ name: Type.String() });
+  const getSkillParams = obj({ name: str() });
 
   const get_skill: PiAgentTool<typeof getSkillParams> = {
     name: "get_skill",
@@ -277,7 +277,7 @@ export function buildAuthorTools(ctx: TutorContext, deps: { search?: SearchFn } 
   const { run_tests, read_file, grep } = buildTools(ctx);
   const search = deps.search ?? searchWeb;
 
-  const webSearchParams = Type.Object({ query: Type.String() });
+  const webSearchParams = obj({ query: str() });
 
   const web_search: PiAgentTool<typeof webSearchParams> = {
     name: "web_search",
@@ -306,9 +306,9 @@ export function buildAuthorTools(ctx: TutorContext, deps: { search?: SearchFn } 
     },
   };
 
-  const writeFileParams = Type.Object({
-    path: Type.String(),
-    content: Type.String(),
+  const writeFileParams = obj({
+    path: str(),
+    content: str(),
   });
 
   const write_file: PiAgentTool<typeof writeFileParams> = {

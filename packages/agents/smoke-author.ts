@@ -57,7 +57,7 @@ const session = createAuthorSession({ courseRoot, modules, module, provider });
 
 const events: string[] = [];
 session.subscribe((e) => {
-  if (e.type === "tool-started") events.push(`tool:${e.toolCall.toolName}`);
+  if (e.type === "tool-started") events.push(`tool:${e.toolName}`);
 });
 
 const result = await session.run(`Author now. Title: "${module.title}"`);

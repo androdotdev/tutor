@@ -77,7 +77,7 @@ const session = createTutorSession({
 
 const events: string[] = [];
 session.subscribe((e) => {
-  if (e.type === "tool-started") events.push(`tool-started:${e.toolCall.toolName}`);
+  if (e.type === "tool-started") events.push(`tool-started:${e.toolName}`);
   if (e.type === "tool-finished") events.push("tool-finished");
 });
 

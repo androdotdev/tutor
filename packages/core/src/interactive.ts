@@ -1,4 +1,4 @@
-import { Type, type Static } from "@earendil-works/pi-ai";
+import { obj, str, type Static } from "@earendil-works/pi-schema";
 import { createInterface } from "node:readline/promises";
 import { jsonResult, type PiAgentTool } from "./pi-tool";
 
@@ -33,7 +33,7 @@ export function defaultPromptLine(): AskUserFn {
   };
 }
 
-const askUserParams = Type.Object({ question: Type.String() });
+const askUserParams = obj({ question: str() });
 
 /**
  * The clarify stage's only tool: asks the human ONE clarifying question.

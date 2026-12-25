@@ -3,12 +3,12 @@
 // AgentTool (type-only import — no runtime dependency), so tools pass into the
 // Agent constructor without any adapter.
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { TSchema } from "@earendil-works/pi-ai";
+import type { Schema } from "@earendil-works/pi-schema";
 
 export type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 
 /** Pi-shaped tool authored by @tutor/core; assignable straight into an Agent. */
-export type PiAgentTool<TParameters extends TSchema = TSchema, TDetails = unknown> = AgentTool<TParameters, TDetails>;
+export type PiAgentTool<TParameters extends object = Schema, TDetails = unknown> = AgentTool<TParameters, TDetails>;
 
 /** Result of a tool execution, as seen by the loop and the app. */
 export type PiToolResult<TDetails = unknown> = AgentToolResult<TDetails>;

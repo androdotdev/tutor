@@ -1,10 +1,13 @@
 import { streamSimple as openaiCompletionsStream } from "@earendil-works/pi-ai/api/openai-completions";
-import type {
-  Api,
-  AssistantMessageEventStream,
-  Context,
-  Model,
-  SimpleStreamOptions,
+import {
+  createAssistantMessageEventStream,
+  type Api,
+  type AssistantMessage,
+  type AssistantMessageEventStream,
+  type Model,
+  type SimpleStreamOptions,
+  type TranscriptContext,
+  type Usage,
 } from "@earendil-works/pi-ai";
 
 export interface ProviderSelection {
@@ -80,6 +83,34 @@ export function buildModel(sel: ProviderSelection): Model<"openai-completions"> 
   };
 }
 
+const EMPTY_USAGE: Usage = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
+
+/** Encode a synchronous stream setup failure as an error stream (StreamFn must not throw). */
+function errorStream(error: Error, sel: ProviderSelection): AssistantMessageEventStream {
+  const stream = createAssistantMessageEventStream();
+  const message: AssistantMessage = {
+    role: "assistant",
+    content: [],
+    api: "openai-completions",
+    provider: sel.provider,
+    model: sel.modelId,
+    usage: EMPTY_USAGE,
+    stopReason: "error",
+    errorMessage: error.message,
+    timestamp: Date.now(),
+  };
+  stream.push({ type: "error", reason: "error", error: message });
+  stream.end();
+  return stream;
+}
+
 /**
  * Stream function for the pi agent loop (its `streamFn` slot): the raw
  * openai-completions stream with the provider's apiKey injected and a
@@ -88,7 +119,7 @@ export function buildModel(sel: ProviderSelection): Model<"openai-completions"> 
  */
 export function buildStreamFn(
   sel: ProviderSelection,
-): (model: Model<Api>, context: Context, options?: SimpleStreamOptions) => AssistantMessageEventStream {
+): (model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions) => AssistantMessageEventStream {
   const timeoutMs = Math.max(1_000, Number(process.env.TUTOR_REQUEST_TIMEOUT_MS ?? 300_000) || 300_000);
   return (model, context, options) => {
     const signal = options?.signal
@@ -102,26 +133,29 @@ export function buildStreamFn(
         signal,
       });
     } catch (err) {
-      throw enrichStreamError(err, sel);
+      return errorStream(enrichStreamError(err, sel), sel);
     }
-    // Preserve the stream's extra surface (e.g. `.result()` used in tests) by proxying
-    // everything and only wrapping the async iteration to enrich HTTP errors.
+    // Preserve the stream's extra surface (e.g. `.result()`) by proxying and binding
+    // methods to the target (pi's event stream uses private fields), while wrapping the
+    // async iteration to enrich provider errors with endpoint context.
     const wrapped = new Proxy(raw as object, {
-      get(target, prop, receiver) {
+      get(target, prop) {
         if (prop === Symbol.asyncIterator) {
-          const orig = (target as Record<symbol, unknown>)[prop] as (() => AsyncIterator<unknown>) | undefined;
-          if (typeof orig !== "function") return orig;
           return async function* () {
             try {
-              for await (const ev of { [Symbol.asyncIterator]: orig.bind(target) } as AsyncIterable<unknown>) {
-                yield ev as never;
+              for await (const ev of raw) {
+                if (ev.type === "error" && ev.error.errorMessage) {
+                  ev.error.errorMessage = enrichStreamError(new Error(ev.error.errorMessage), sel).message;
+                }
+                yield ev;
               }
             } catch (err) {
               throw enrichStreamError(err, sel);
             }
-          } as unknown as () => AsyncIterator<unknown>;
+          };
         }
-        return Reflect.get(target, prop, receiver);
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
       },
     }) as AssistantMessageEventStream;
     return wrapped;

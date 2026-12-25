@@ -2,7 +2,7 @@
 // editor model to rewrite a draft passage for tone/clarity/reading level.
 // Deliberately a tool (not a stage) so the author loop decides when to use it.
 import { Agent } from "@earendil-works/pi-agent-core";
-import { Type } from "@earendil-works/pi-ai";
+import { obj, opt, str } from "@earendil-works/pi-schema";
 import { jsonResult, type PiAgentTool } from "@tutor/core";
 import { buildModel, buildStreamFn, type ProviderSelection } from "@tutor/llms";
 import { attachPiBridge, lastAssistantText } from "./pi-events";
@@ -11,9 +11,9 @@ import { attachPiBridge, lastAssistantText } from "./pi-events";
 const EDITOR_PROMPT =
   "You are a careful editor. Rewrite the given text per the instruction. Keep the meaning; improve clarity, tone, and reading level. Reply with ONLY the rewritten text.";
 
-const polishParams = Type.Object({
-  text: Type.String(),
-  instruction: Type.Optional(Type.String()),
+const polishParams = obj({
+  text: str(),
+  instruction: opt(str()),
 });
 
 /**
