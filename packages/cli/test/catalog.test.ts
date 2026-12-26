@@ -14,7 +14,10 @@ test("catalog only includes supported endpoints and tool-capable text models", (
   expect(parseCatalog({
     demo: provider, sarvam: provider, unsafe: { ...provider, api: "http://foo.example" },
     native: { ...provider, npm: "@ai-sdk/anthropic" }, malformed: null,
-  })).toEqual({ demo: { baseUrl: "https://chat.example/v1", models: ["a", "z"] } });
+  })).toEqual({
+    demo: { baseUrl: "https://chat.example/v1", models: ["a", "z"] },
+    sarvam: { baseUrl: "https://chat.example/v1", models: ["a", "z"] },
+  });
 });
 
 test("named setup pins the selected model and URL across catalog changes", () => {

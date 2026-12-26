@@ -16,7 +16,7 @@ export function parseCatalog(raw: unknown): Catalog {
   const out: Catalog = Object.create(null);
   if (!record(raw)) return out;
   for (const [id, p] of Object.entries(raw)) {
-    if (!/^[a-z0-9][a-z0-9._-]*$/.test(id) || id === "sarvam" || id === "ollama") continue;
+    if (!/^[a-z0-9][a-z0-9._-]*$/.test(id) || id === "ollama") continue;
     if (!record(p) || !record(p.models)) continue;
     const preset = id === "openai" || id === "openrouter" ? DEFAULT_PROVIDER_CONFIG[id] : undefined;
     if (!preset && p.npm !== "@ai-sdk/openai-compatible") continue;

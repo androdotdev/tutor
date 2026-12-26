@@ -30,7 +30,7 @@ export const DEFAULT_PROVIDER_CONFIG = {
 export type ProviderName = string;
 
 export function isProviderName(value: unknown): value is ProviderName {
-  return typeof value === "string" && /^[a-z0-9][a-z0-9._-]*$/.test(value) && value !== "sarvam";
+  return typeof value === "string" && /^[a-z0-9][a-z0-9._-]*$/.test(value);
 }
 
 /** Values from the user's XDG config file; env vars take precedence per key. */
@@ -98,6 +98,9 @@ export function buildModel(sel: ProviderSelection): Model<"openai-completions"> 
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 128_000,
     maxTokens: 4_096,
+    ...(sel.label === "sarvam" && {
+      compat: { maxTokensField: "max_tokens" as const, supportsStore: false, supportsDeveloperRole: false },
+    }),
   };
 }
 

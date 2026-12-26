@@ -137,8 +137,9 @@ lyceum models --refresh          # force a catalog update
 Use `--model <id>` with `setup --provider` to override the default.
 OpenAI, OpenRouter and local Ollama retain their defaults. Other providers
 use the alphabetically first eligible model. The catalog includes HTTPS
-OpenAI-compatible endpoints with tool-capable text models. Sarvam is reserved
-for voice. For other endpoints use interactive `lyceum setup`.
+OpenAI-compatible endpoints with tool-capable text models. Sarvam offers chat
+models (such as `sarvam-105b`) alongside its voice APIs. For other endpoints
+use interactive `lyceum setup`.
 
 The CLI checks for updates on catalog use after 24 hours. Offline, it uses
 the previous cache or the bundled snapshot. Setup saves the endpoint and

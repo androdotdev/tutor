@@ -1,6 +1,6 @@
 // Provider resolution precedence: env vars win per key, XDG config fills gaps.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { resolveProvider } from "../src/provider";
+import { buildModel, isProviderName, resolveProvider } from "../src/provider";
 
 const KEYS = ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL", "TUTOR_MODEL", "OLLAMA_HOST"] as const;
 
@@ -55,6 +55,22 @@ test("key-only presets select the endpoint and model together", () => {
   });
   expect(resolveProvider({ apiKey: "sk-test" })).toMatchObject({
     baseUrl: "https://api.openai.com/v1", modelId: "gpt-4o-mini",
+  });
+});
+
+test("sarvam is a valid chat provider with OpenAI-compatible overrides", () => {
+  expect(isProviderName("sarvam")).toBe(true);
+  const sel = resolveProvider({
+    name: "sarvam",
+    apiKey: "sarvam-key",
+    baseUrl: "https://api.sarvam.ai/v2",
+    model: "sarvam-105b",
+  });
+  expect(sel).toMatchObject({
+    label: "sarvam", modelId: "sarvam-105b", baseUrl: "https://api.sarvam.ai/v2",
+  });
+  expect(buildModel(sel!).compat).toEqual({
+    maxTokensField: "max_tokens", supportsStore: false, supportsDeveloperRole: false,
   });
 });
 
