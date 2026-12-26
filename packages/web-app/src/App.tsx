@@ -4,6 +4,7 @@ import {
   fetchModules,
   fetchNotes,
   streamChat,
+  streamSpeak,
   type ModuleInfo,
 } from "./api";
 import Composer from "./components/Composer";
@@ -36,12 +37,17 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [say, setSay] = useState(() => readStored("lyceum.say") === "1");
   const [banner, setBanner] = useState("");
+  const [generatingId, setGeneratingId] = useState<number | null>(null);
 
   const nextId = useRef(1);
   const sendSeq = useRef(0);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const { enqueue, stop, play } = useClipsPlayer();
+
+  const patchMessage = useCallback((id: number, updater: (message: ChatMessage) => ChatMessage) => {
+    setMessages((prev) => prev.map((m) => (m.id === id ? updater(m) : m)));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +79,7 @@ export default function App() {
     setNotesLoading(true);
     setMessages([]);
     setBanner("");
+    setGeneratingId(null);
     stickRef.current = true;
     stop();
     Promise.all([fetchNotes(moduleId), fetchHistory(moduleId)])
@@ -97,6 +104,42 @@ export default function App() {
       cancelled = true;
     };
   }, [moduleId, stop]);
+
+  const speakMessage = useCallback(
+    async (message: ChatMessage) => {
+      if (!moduleId) return;
+      if (message.clips && message.clips.length > 0) {
+        play(message.clips);
+        return;
+      }
+      setGeneratingId(message.id);
+      setBanner("");
+      const playToken = stop();
+      try {
+        await streamSpeak({ id: moduleId, text: message.text }, (event) => {
+          if (event.type === "audio") {
+            patchMessage(message.id, (m) => ({
+              ...m,
+              clips: [...(m.clips ?? []), event.url],
+            }));
+            enqueue(event.url, playToken);
+          } else if (event.type === "voice-error") {
+            patchMessage(message.id, (m) => ({ ...m, voiceError: event.message }));
+          } else if (event.type === "error") {
+            patchMessage(message.id, (m) => ({ ...m, voiceError: event.message }));
+          }
+        });
+      } catch (err) {
+        patchMessage(message.id, (m) => ({
+          ...m,
+          voiceError: (err as Error).message,
+        }));
+      } finally {
+        setGeneratingId((current) => (current === message.id ? null : current));
+      }
+    },
+    [moduleId, play, stop, enqueue, patchMessage],
+  );
 
   useEffect(() => {
     const el = transcriptRef.current;
@@ -123,33 +166,29 @@ export default function App() {
         { id: assistantId, role: "assistant", text: "", pending: true, clips: [] },
       ]);
 
-      const patchAssistant = (updater: (m: ChatMessage) => ChatMessage) => {
-        setMessages((prev) => prev.map((m) => (m.id === assistantId ? updater(m) : m)));
-      };
-
       try {
         await streamChat({ id: activeModule, text, say: wantVoice }, (event) => {
           if (event.type === "text") {
-            patchAssistant((m) => ({ ...m, text: m.text + event.text, pending: false }));
+            patchMessage(assistantId, (m) => ({ ...m, text: m.text + event.text, pending: false }));
           } else if (event.type === "audio") {
-            patchAssistant((m) => ({ ...m, clips: [...(m.clips ?? []), event.url] }));
+            patchMessage(assistantId, (m) => ({ ...m, clips: [...(m.clips ?? []), event.url] }));
             if (wantVoice) enqueue(event.url, playToken);
           } else if (event.type === "voice-error") {
-            patchAssistant((m) => ({ ...m, voiceError: event.message }));
+            patchMessage(assistantId, (m) => ({ ...m, voiceError: event.message }));
           } else if (event.type === "error") {
-            patchAssistant((m) => ({ ...m, error: event.message, pending: false }));
+            patchMessage(assistantId, (m) => ({ ...m, error: event.message, pending: false }));
           } else if (event.type === "done") {
             if (sendSeq.current === mySend) setBusy(false);
           }
         });
-        patchAssistant((m) => (m.pending ? { ...m, pending: false } : m));
+        patchMessage(assistantId, (m) => (m.pending ? { ...m, pending: false } : m));
       } catch (err) {
-        patchAssistant((m) => ({ ...m, error: (err as Error).message, pending: false }));
+        patchMessage(assistantId, (m) => ({ ...m, error: (err as Error).message, pending: false }));
       } finally {
         if (sendSeq.current === mySend) setBusy(false);
       }
     },
-    [moduleId, busy, say, stop, enqueue],
+    [moduleId, busy, say, stop, enqueue, patchMessage],
   );
 
   const activeTitle = modules.find((m) => m.id === moduleId)?.title ?? "";
@@ -211,7 +250,12 @@ export default function App() {
               </p>
             ) : null}
             {messages.map((message) => (
-              <Message key={message.id} message={message} onReplay={play} />
+              <Message
+                key={message.id}
+                message={message}
+                onSpeak={speakMessage}
+                generatingId={generatingId}
+              />
             ))}
           </div>
           <Composer

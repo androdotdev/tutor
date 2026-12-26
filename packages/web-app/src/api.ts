@@ -109,3 +109,25 @@ export async function streamChat(
   if (!r.ok || !r.body) throw new Error(await errorText(r));
   for await (const event of readNdjson<ChatEvent>(r.body)) onEvent(event);
 }
+
+export interface SpeakRequest {
+  id: string;
+  text: string;
+  languageCode?: string;
+}
+
+/** Synthesize speech on demand (for history messages or replaying without an existing clip). */
+export async function streamSpeak(
+  request: SpeakRequest,
+  onEvent: (event: ChatEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const r = await fetch("/api/speak", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!r.ok || !r.body) throw new Error(await errorText(r));
+  for await (const event of readNdjson<ChatEvent>(r.body)) onEvent(event);
+}

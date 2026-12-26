@@ -227,6 +227,50 @@ describe("web chat stream and voice", () => {
     expect(badClip.status).toBe(404);
   });
 
+  test("on-demand /api/speak cleans Markdown, saves a clip, and serves it", async () => {
+    const spoken: string[] = [];
+    const handler = createWebFetchHandler({
+      courseRoot: root,
+      modules,
+      config,
+      provider,
+      assetsDir,
+      synthesize: async (text) => {
+        spoken.push(text);
+        return { audio: Buffer.from("RIFFspeak"), mimeType: "audio/wav" };
+      },
+    });
+
+    const res = await call(handler, "/api/speak", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: "01", text: "Explain **side effects** and `run_tests`." }),
+    });
+    expect(res.status).toBe(200);
+    const events = (await res.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(spoken).toEqual(["Explain side effects and run tests."]);
+    const audioEvent = events.find((e) => e.type === "audio");
+    expect(audioEvent).toBeDefined();
+    expect(events.at(-1)?.type).toBe("done");
+    const clip = await call(handler, String(audioEvent?.url));
+    expect(clip.status).toBe(200);
+    expect(await clip.text()).toBe("RIFFspeak");
+
+    expect(
+      (
+        await call(handler, "/api/speak", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: "99", text: "hello" }),
+        })
+      ).status,
+    ).toBe(404);
+    expect((await call(handler, "/api/speak", { method: "POST", body: "{}" })).status).toBe(415);
+  });
+
   test("say:false skips synthesis and audio files", async () => {
     let synthesized = false;
     const handler = createWebFetchHandler({

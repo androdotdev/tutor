@@ -12,12 +12,23 @@ export interface ChatMessage {
 
 interface MessageProps {
   message: ChatMessage;
-  onReplay: (clips: string[]) => void;
+  onSpeak: (message: ChatMessage) => void;
+  generatingId: number | null;
 }
 
-export default function Message({ message, onReplay }: MessageProps) {
+export default function Message({ message, onSpeak, generatingId }: MessageProps) {
   const isAssistant = message.role === "assistant";
   const showThinking = message.pending && !message.text && !message.error;
+  const hasClips = Boolean(message.clips?.length);
+  const generating = generatingId === message.id;
+  const showVoice = isAssistant && Boolean(message.text) && (!message.pending || hasClips);
+  const voiceLabel = generating
+    ? hasClips
+      ? "… speaking"
+      : "… generating"
+    : hasClips
+      ? "▶ replay voice"
+      : "▶ speak reply";
 
   return (
     <article className={`msg ${isAssistant ? "msg-assistant" : "msg-user"}`}>
@@ -44,10 +55,16 @@ export default function Message({ message, onReplay }: MessageProps) {
       {message.error ? <div className="msg-error">error: {message.error}</div> : null}
       {message.voiceError ? <div className="msg-note">voice error: {message.voiceError}</div> : null}
 
-      {isAssistant && message.clips && message.clips.length > 0 ? (
+      {showVoice ? (
         <div className="msg-actions">
-          <button type="button" className="ghost" onClick={() => onReplay(message.clips ?? [])}>
-            ▶ replay voice
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => onSpeak(message)}
+            disabled={message.pending || generatingId !== null}
+            title={hasClips ? "Replay the saved voice clip" : "Speak this reply with Sarvam TTS"}
+          >
+            {voiceLabel}
           </button>
         </div>
       ) : null}

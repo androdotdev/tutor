@@ -265,6 +265,69 @@ export function createWebFetchHandler(options: WebAppOptions) {
       }
     }
 
+    if (req.method === "POST" && url.pathname === "/api/speak") {
+      if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
+        return new Response("expected application/json", { status: 415 });
+      }
+      let payload: unknown;
+      try {
+        payload = await req.json();
+      } catch {
+        return new Response("bad request", { status: 400 });
+      }
+      const { id, text, languageCode } = (payload ?? {}) as {
+        id?: unknown;
+        text?: unknown;
+        languageCode?: unknown;
+      };
+      if (typeof id !== "string" || typeof text !== "string" || !text.trim()) {
+        return new Response("bad request", { status: 400 });
+      }
+      const module = findModule(id);
+      if (!module) return new Response("module not found", { status: 404 });
+
+      const speechOptions = resolveVoiceOptions(config);
+      if (typeof languageCode === "string" && languageCode.trim()) {
+        speechOptions.languageCode = languageCode.trim();
+      }
+      const chunks = splitText(markdownToSpeech(text));
+      const audioDir = join(courseRoot, "session", "audio", module.id);
+      mkdirSync(audioDir, { recursive: true });
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(out) {
+          const send = (event: unknown) => {
+            try {
+              out.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+            } catch {
+              /* tab closed */
+            }
+          };
+          try {
+            for (const chunk of chunks) {
+              const audio = await synthesize(chunk, speechOptions);
+              const filename = `${Date.now()}-${++audioSeq}.${audioExt(audio.mimeType)}`;
+              writeFileSync(join(audioDir, filename), audio.audio);
+              send({
+                type: "audio",
+                url: `/api/audio/${encodeURIComponent(module.id)}/${filename}`,
+                mimeType: audio.mimeType,
+              });
+            }
+          } catch (err) {
+            send({ type: "voice-error", message: (err as Error).message });
+          }
+          send({ type: "done" });
+          try {
+            out.close();
+          } catch {
+            /* already closed */
+          }
+        },
+      });
+      return new Response(stream, { headers: API_HEADERS });
+    }
+
     if (req.method === "POST" && url.pathname === "/api/chat") {
       if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
         return new Response("expected application/json", { status: 415 });
