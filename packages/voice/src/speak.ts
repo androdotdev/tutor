@@ -262,11 +262,38 @@ export async function playAudioBuffer(audio: Buffer, mimeType: string): Promise<
 }
 
 /**
+ * Convert tutor Markdown to plain text for TTS: formatting markers
+ * (`**bold**`, backticks, headings, links, code fences) must never be read
+ * aloud as "star star" or "backtick". Code blocks become a short placeholder.
+ */
+export function markdownToSpeech(markdown: string): string {
+  let text = markdown.replace(/\r\n?/g, "\n");
+  text = text.replace(/(?:```|~~~)[\s\S]*?(?:```|~~~)/g, " Code example. ");
+  text = text.replace(/`([^`\n]+)`/g, "$1");
+  text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
+  text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  text = text.replace(/<[^>]+>/g, " ");
+  text = text.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+  text = text.replace(/^\s{0,3}>\s?/gm, "");
+  text = text.replace(/^\s{0,3}[-*+]\s+/gm, "");
+  text = text.replace(/^\s{0,3}\d+[.)]\s+/gm, "");
+  text = text.replace(/^\s{0,3}(?:[-*_]\s*){3,}$/gm, "");
+  text = text.replace(/(\*\*|__)(.*?)\1/g, "$2");
+  text = text.replace(/(\*|_)([^*_\n]+)\1/g, "$2");
+  text = text.replace(/[*`~#]+/g, " ");
+  text = text.replace(/_/g, " ");
+  return text
+    .replace(/[ \t]+/g, " ")
+    .replace(/ *\n+ */g, "\n")
+    .trim();
+}
+
+/**
  * Speak text aloud: chunk it, synthesize each chunk via Sarvam, and play it.
  * Returns the synthesized chunks (useful for callers/tests).
  */
 export async function speak(text: string, opts: SpeakOptions = {}): Promise<SpeechAudio[]> {
-  const chunks = splitText(text);
+  const chunks = splitText(markdownToSpeech(text));
   if (!chunks.length) return [];
   const play = opts.play !== false;
   const playAudio = opts.playAudio ?? playAudioBuffer;

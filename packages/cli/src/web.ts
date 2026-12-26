@@ -1,41 +1,141 @@
 /// <reference types="bun" />
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { extname, join } from "node:path";
 import { resolveCourse } from "@tutor/shared";
 import { resolveProvider } from "@tutor/llms";
 import { createTutorSession, type TutorSession } from "@tutor/agents";
-import { speak, transcribeAudio } from "@tutor/voice";
+import { markdownToSpeech, splitText, textToSpeech, transcribeAudio } from "@tutor/voice";
 import { loadUserConfig, resolveTranscribeOptions, resolveVoiceOptions } from "./config";
 
 const PAGE = `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>lyceum</title>
 <style>
-:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:16px}
-#log p{white-space:pre-wrap}form{display:flex;gap:8px}#q{flex:1;padding:8px}
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:16px}
+.msg{white-space:pre-wrap;margin:10px 0}
+.who{font-weight:600}
+.thinking{opacity:.65;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+form{display:flex;gap:8px;position:sticky;bottom:0;background:Canvas;padding:8px 0}
+#q{flex:1;padding:8px}
+button{padding:8px 12px;cursor:pointer}
+button:disabled{cursor:default;opacity:.5}
+.voice{display:flex;gap:8px;margin-top:4px}
+.voice button{font-size:12px;padding:4px 8px}
 </style>
 <h1>lyceum</h1>
 <select id="mod"></select> <label><input type="checkbox" id="say"> speak replies</label>
 <div id="log"></div>
-<form id="f"><input id="q" placeholder="what did you try?" autocomplete="off"><button type="button" id="mic">mic</button><button>send</button></form>
+<form id="f"><input id="q" placeholder="what did you try?" autocomplete="off"><button type="button" id="mic">mic</button><button id="send">send</button></form>
 <script>
 const $ = (id) => document.getElementById(id);
-const line = (t) => { const p = document.createElement("p"); p.textContent = t; $("log").append(p); return p; };
+function addMsg(who, text) {
+  const p = document.createElement("p");
+  p.className = "msg";
+  const label = document.createElement("span");
+  label.className = "who";
+  label.textContent = who + ": ";
+  const body = document.createElement("span");
+  body.textContent = text;
+  p.append(label, body);
+  $("log").append(p);
+  return { p, body };
+}
 fetch("/api/modules").then(r => r.json()).then(ms => ms.forEach(m => $("mod").add(new Option(m.title, m.id))));
 $("mod").onchange = () => $("log").replaceChildren();
 let busy = false;
+let requestSeq = 0;
+function playClips(clips) {
+  let i = 0;
+  const next = () => {
+    if (i >= clips.length) return;
+    const a = new Audio(clips[i++]);
+    a.onended = next;
+    a.onerror = next;
+    a.play().catch(next);
+  };
+  next();
+}
 $("f").onsubmit = async (e) => {
   e.preventDefault();
   const text = $("q").value.trim();
   if (!text || busy) return;
-  busy = true; $("q").value = ""; line("you: " + text);
-  const out = line("tutor: ");
+  const reqId = ++requestSeq;
+  const wantVoice = $("say").checked;
+  const finishUi = () => {
+    if (reqId !== requestSeq) return;
+    busy = false; $("send").disabled = false; $("mod").disabled = false;
+  };
+  busy = true; $("q").value = ""; $("send").disabled = true; $("mod").disabled = true;
+  addMsg("you", text);
+  const msg = addMsg("tutor", "thinking…");
+  msg.p.classList.add("thinking");
+  const clips = [];
+  const audioQueue = [];
+  let audioBusy = false;
+  let firstText = true;
+  function pumpAudio() {
+    if (audioBusy || !audioQueue.length) return;
+    audioBusy = true;
+    const a = new Audio(audioQueue.shift());
+    const next = () => { audioBusy = false; pumpAudio(); };
+    a.onended = next; a.onerror = next;
+    a.play().catch(next);
+  }
+  function ensureReplay() {
+    if (msg.p.querySelector(".voice")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "voice";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "replay voice";
+    btn.onclick = () => playClips(clips);
+    wrap.append(btn);
+    msg.p.append(wrap);
+  }
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: $("mod").value, text, say: $("say").checked }) });
+      body: JSON.stringify({ id: $("mod").value, text, say: wantVoice }) });
+    if (!r.ok || !r.body) throw new Error((await r.text()) || ("HTTP " + r.status));
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-    for (;;) { const { value, done } = await reader.read(); if (done) break; out.textContent += value; }
-  } catch (err) { out.textContent += err.message; }
-  busy = false;
+    let buf = "";
+    let voiceNote = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let nl;
+      while ((nl = buf.indexOf("\\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        let ev;
+        try { ev = JSON.parse(line); } catch { continue; }
+        if (ev.type === "text") {
+          if (firstText) { msg.body.textContent = ""; firstText = false; msg.p.classList.remove("thinking"); }
+          msg.body.textContent += ev.text;
+        } else if (ev.type === "audio") {
+          clips.push(ev.url);
+          ensureReplay();
+          if (wantVoice) { audioQueue.push(ev.url); pumpAudio(); }
+        } else if (ev.type === "voice-error") {
+          voiceNote = ev.message;
+        } else if (ev.type === "error") {
+          throw new Error(ev.message);
+        } else if (ev.type === "done") {
+          finishUi();
+        }
+      }
+    }
+    if (firstText && msg.body.textContent === "thinking…") msg.body.textContent = "(no reply)";
+    if (voiceNote) addMsg("note", "voice error: " + voiceNote);
+  } catch (err) {
+    msg.p.classList.remove("thinking");
+    msg.body.textContent += (msg.body.textContent ? "\\n" : "") + "error: " + err.message;
+  } finally {
+    finishUi();
+  }
 };
 let rec;
 $("mic").onclick = async () => {
@@ -47,12 +147,47 @@ $("mic").onclick = async () => {
   rec.onstop = async () => {
     stream.getTracks().forEach(t => t.stop()); $("mic").textContent = "mic";
     const r = await fetch("/api/stt", { method: "POST", headers: { "content-type": "audio/webm" }, body: new Blob(parts) });
-    if (r.ok) $("q").value = await r.text(); else line(await r.text());
+    if (r.ok) $("q").value = await r.text(); else addMsg("note", await r.text());
   };
   rec.start(); $("mic").textContent = "stop";
   setTimeout(() => rec.state === "recording" && rec.stop(), 29000);
 };
 </script>`;
+
+const AUDIO_TYPES: Record<string, string> = {
+  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg",
+  ".flac": "audio/flac",
+  ".aac": "audio/aac",
+};
+
+function audioExt(mimeType: string): string {
+  if (mimeType.includes("mpeg") || mimeType.includes("mp3")) return "mp3";
+  if (mimeType.includes("ogg") || mimeType.includes("opus")) return "ogg";
+  if (mimeType.includes("flac")) return "flac";
+  if (mimeType.includes("aac")) return "aac";
+  return "wav";
+}
+
+/** Take one complete sentence / paragraph from a streaming reply, keeping code fences intact. */
+function nextSpeechChunk(buffer: string, flush: boolean): { chunk: string; rest: string } {
+  if (!buffer) return { chunk: "", rest: "" };
+  if (!flush && (buffer.match(/```/g)?.length ?? 0) % 2 === 1) return { chunk: "", rest: buffer };
+  if (flush) return { chunk: buffer, rest: "" };
+  const boundary = /[.!?।](?:["'”’)*_`)\]]*)\s+|\n{2,}/.exec(buffer);
+  if (!boundary) {
+    if (buffer.length > 600) {
+      const ws = buffer.lastIndexOf(" ");
+      if (ws > 0) return { chunk: buffer.slice(0, ws), rest: buffer.slice(ws + 1) };
+    }
+    return { chunk: "", rest: buffer };
+  }
+  return {
+    chunk: buffer.slice(0, boundary.index + boundary[0].length).trim(),
+    rest: buffer.slice(boundary.index + boundary[0].length),
+  };
+}
 
 export async function runWeb(courseRoot: string, port = 4321): Promise<void> {
   const config = loadUserConfig();
@@ -77,6 +212,23 @@ export async function runWeb(courseRoot: string, port = 4321): Promise<void> {
       if (url.pathname === "/") return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
       if (url.pathname === "/api/modules") return Response.json(modules.map(({ id, title }) => ({ id, title })));
 
+      if (req.method === "GET" && url.pathname.startsWith("/api/audio/")) {
+        const parts = url.pathname.split("/");
+        const moduleId = decodeURIComponent(parts[3] ?? "");
+        const file = decodeURIComponent(parts[4] ?? "");
+        if (!modules.some((m) => m.id === moduleId) || !/^[A-Za-z0-9._-]+$/.test(file)) {
+          return new Response("not found", { status: 404 });
+        }
+        const path = join(courseRoot, "session", "audio", moduleId, file);
+        if (!existsSync(path)) return new Response("not found", { status: 404 });
+        return new Response(Bun.file(path), {
+          headers: {
+            "content-type": AUDIO_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
+            "cache-control": "private, max-age=3600",
+          },
+        });
+      }
+
       if (req.method === "POST" && url.pathname === "/api/stt") {
         try {
           const audio = new Uint8Array(await req.arrayBuffer());
@@ -87,7 +239,7 @@ export async function runWeb(courseRoot: string, port = 4321): Promise<void> {
         }
       }
 
-      if (req.method === "POST" && url.pathname === "/api/chat" && req.headers.get("content-type") === "application/json") {
+      if (req.method === "POST" && url.pathname === "/api/chat" && (req.headers.get("content-type") ?? "").startsWith("application/json")) {
         const { id, text, say } = (await req.json()) as { id: string; text: string; say?: boolean };
         const module = modules.find((m) => m.id === id);
         if (!module || !text) return new Response("bad request", { status: 400 });
@@ -103,22 +255,91 @@ export async function runWeb(courseRoot: string, port = 4321): Promise<void> {
         }
         const current = session;
         const encoder = new TextEncoder();
+        const speechOptions = resolveVoiceOptions(config);
+        const audioDir = join(courseRoot, "session", "audio", module.id);
+        if (say) mkdirSync(audioDir, { recursive: true });
         const body = new ReadableStream({
           async start(out) {
-            const send = (s: string) => { try { out.enqueue(encoder.encode(s)); } catch { /* tab closed */ } };
-            const off = current.subscribe((e) => { if (e.type === "assistant-text-delta") send(e.text); });
-            try {
-              const reply = await current.ask(text);
-              if (say) void speak(reply, resolveVoiceOptions(config)).catch((err) => console.error(err.message));
-            } catch (err) {
-              send(`[error] ${(err as Error).message}`);
-            } finally {
+            const send = (event: unknown) => {
+              try { out.enqueue(encoder.encode(JSON.stringify(event) + "\n")); } catch { /* tab closed */ }
+            };
+            const queue: string[] = [];
+            let pumping = false;
+            let voiceFailed = false;
+            let askFinished = false;
+            let closed = false;
+            let seq = 0;
+            let buffer = "";
+            let sawDelta = false;
+            let off: () => void = () => {};
+            const close = () => {
+              if (closed) return;
+              closed = true;
               off();
               try { out.close(); } catch { /* already closed */ }
+            };
+            const maybeClose = () => {
+              if (askFinished && !pumping && !queue.length) close();
+            };
+            const pump = async () => {
+              if (pumping) return;
+              pumping = true;
+              while (queue.length && !voiceFailed) {
+                const chunk = queue.shift()!;
+                try {
+                  const audio = await textToSpeech(chunk, speechOptions);
+                  const filename = `${Date.now()}-${++seq}.${audioExt(audio.mimeType)}`;
+                  writeFileSync(join(audioDir, filename), audio.audio);
+                  send({
+                    type: "audio",
+                    url: `/api/audio/${encodeURIComponent(module.id)}/${filename}`,
+                    mimeType: audio.mimeType,
+                  });
+                } catch (err) {
+                  voiceFailed = true;
+                  queue.length = 0;
+                  send({ type: "voice-error", message: (err as Error).message });
+                }
+              }
+              pumping = false;
+              maybeClose();
+            };
+            const enqueue = (raw: string) => {
+              if (!say || voiceFailed) return;
+              const clean = markdownToSpeech(raw).trim();
+              if (!clean) return;
+              for (const part of splitText(clean)) queue.push(part);
+              void pump();
+            };
+            off = current.subscribe((e) => {
+              if (e.type !== "assistant-text-delta") return;
+              sawDelta = true;
+              send({ type: "text", text: e.text });
+              if (!say) return;
+              buffer += e.text;
+              for (;;) {
+                const { chunk, rest } = nextSpeechChunk(buffer, false);
+                if (!chunk) break;
+                buffer = rest;
+                enqueue(chunk);
+              }
+            });
+            try {
+              const reply = await current.ask(text);
+              if (say) {
+                if (!sawDelta && reply.trim()) enqueue(reply);
+                if (buffer.trim()) enqueue(buffer);
+                buffer = "";
+              }
+              send({ type: "done" });
+            } catch (err) {
+              send({ type: "error", message: (err as Error).message });
             }
+            askFinished = true;
+            maybeClose();
           },
         });
-        return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });
+        return new Response(body, { headers: { "content-type": "application/x-ndjson; charset=utf-8" } });
       }
       return new Response("not found", { status: 404 });
     },

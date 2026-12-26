@@ -1,7 +1,7 @@
 // Sarvam TTS wrapper: request shape, base64 decode, key/env handling, chunking,
 // and playback injection. No network or audio device touched.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { MAX_TTS_CHARS, speak, splitText, textToSpeech, type SpeechOptions } from "../src/speak";
+import { MAX_TTS_CHARS, markdownToSpeech, speak, splitText, textToSpeech, type SpeechOptions } from "../src/speak";
 
 const ENV_KEYS = [
   "SARVAM_API_KEY",
@@ -59,6 +59,24 @@ describe("splitText", () => {
     const chunks = splitText("x".repeat(MAX_TTS_CHARS * 2 + 5));
     expect(chunks.length).toBeGreaterThan(2);
     for (const c of chunks) expect(c.length).toBeLessThanOrEqual(MAX_TTS_CHARS);
+  });
+});
+
+describe("markdownToSpeech", () => {
+  test("strips emphasis markers and backticks so TTS does not read them", () => {
+    const text = markdownToSpeech("Explain **side effects** and `run_tests` in plain words.");
+    expect(text).toBe("Explain side effects and run tests in plain words.");
+  });
+
+  test("replaces fenced code blocks with a short placeholder", () => {
+    const text = markdownToSpeech("Try this:\n```js\nconst answer = 42;\n```\nThen explain it.");
+    expect(text).toContain("Code example.");
+    expect(text).not.toContain("const answer");
+  });
+
+  test("handles headings, links, and bullets", () => {
+    const text = markdownToSpeech("## Goal\n- Read [the docs](https://example.com)\n- Try `x`");
+    expect(text).toBe("Goal\nRead the docs\nTry x");
   });
 });
 
@@ -179,6 +197,20 @@ describe("speak", () => {
     const results = await speak("   ", { apiKey: "k", fetchImpl, playAudio: async () => {} });
     expect(results).toEqual([]);
     expect(called).toBe(false);
+  });
+
+  test("sends sanitized markdown text to TTS", async () => {
+    let sent = "";
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body)).text;
+      return new Response(JSON.stringify({ audios: [Buffer.from("audio").toString("base64")] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await speak("Explain **side effects** and `run_tests`.", {
+      apiKey: "k",
+      fetchImpl,
+      playAudio: async () => {},
+    });
+    expect(sent).toBe("Explain side effects and run tests.");
   });
 });
 
