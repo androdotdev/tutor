@@ -34,7 +34,8 @@ agent loop.
 - **Course generation** — `/new <course name>` inside the TUI runs a full
   pipeline: clarifying questions, web research, a prerequisite-ordered
   curriculum plan, then per-module authoring with an AI agent — checkpointed,
-  resumable, and verified (a module only counts as drafted once its README,
+  resumable (`lyceum resume` / `/resume` continues from the next pending
+  module), and verified (a module only counts as drafted once its README,
   exercise stub, and test grader actually land under `modules/<dir>/`).
 
 ## Quick start
@@ -46,8 +47,9 @@ lyceum
 ```
 
 Bare `lyceum` opens the TUI home command surface. From there `/new <course name>`
-builds a course; once modules exist, `lyceum <module>` opens a session (or
-`lyceum --voice` opens the module picker with spoken replies). Inside a
+builds a course; `lyceum resume` (or `/resume`) continues a checkpointed build
+from its next pending module. Once modules exist, `lyceum <module>` opens a
+session (or `lyceum --voice` opens the module picker with spoken replies). Inside a
 session: ask about the exercise, let the coach run the tests, `/tree` rewinds,
 `Ctrl+R` (or `/mic`) toggles microphone input, `Esc` stops a run, `Ctrl+C`
 quits.
@@ -74,9 +76,10 @@ course/
 └── PROGRESS.md           # Learn-in-Public progress notes (optional)
 ```
 
-Generate a full course from inside the TUI with `/new <course name>` — the
-pipeline clarifies, researches, plans, and authors every module. The hidden
-`lyceum new <course-name>` CLI command remains available for scripts.
+Generate a course from inside the TUI with `/new <course name>` — the pipeline
+clarifies, researches, plans, and authors the next module, checkpoints progress
+in `.lyceum/plan.json`, and `lyceum resume` / `/resume` continues from there.
+The hidden `lyceum new <course-name>` CLI command remains available for scripts.
 
 ## TUI-first CLI
 
@@ -85,7 +88,8 @@ launcher plus one-shot config/voice utilities.
 
 | Command | Description |
 | --- | --- |
-| `lyceum` | Open the TUI home surface (`/new`, `/list`, `/provider`, `/model`, `/help`) |
+| `lyceum` | Open the TUI home surface (`/new`, `/resume`, `/list`, `/provider`, `/model`, `/help`) |
+| `lyceum resume` | Resume the course checkpoint from its next pending module in the TUI |
 | `lyceum <module>` | Open the TUI straight into a module session |
 | `lyceum --voice` | Open the module picker and speak replies (Sarvam Bulbul TTS) |
 | `lyceum setup` | Write the user config to the XDG config dir (interactive) |
@@ -97,7 +101,8 @@ TUI slash commands:
 
 | Command | Description |
 | --- | --- |
-| `/new <course name>` | Build a course: clarify → research → plan → author every module |
+| `/new <course name>` | Build a course: clarify → research → plan → author the next module |
+| `/resume` | Continue the checkpointed course build from its next pending module |
 | `/list` | Show course module ids |
 | `/provider` | Search providers and connect with a masked key prompt |
 | `/model` | Search and switch models for the current provider |

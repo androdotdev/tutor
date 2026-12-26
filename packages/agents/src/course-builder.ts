@@ -117,6 +117,8 @@ export async function buildCourse(opts: BuildCourseOptions): Promise<BuildCourse
         modules,
         module: desc,
         provider,
+        courseName: outline.name,
+        courseTopic: outline.topic,
         extraTools: [polishTool],
       });
       const sink = stageSink("build", {
@@ -126,6 +128,7 @@ export async function buildCourse(opts: BuildCourseOptions): Promise<BuildCourse
       });
       if (sink) session.subscribe(sink);
       const task =
+        `Course: "${outline.name}" — subject: "${outline.topic}".\n` +
         `Author the module "${m.title}". Concepts to cover: ${m.concepts.join("; ")}. ` +
         `Sources to cite: ${(m.sources ?? []).join(", ")}`;
       const unwire = wireAbort(session, opts.abort);

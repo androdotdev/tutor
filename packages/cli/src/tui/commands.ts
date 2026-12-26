@@ -65,7 +65,7 @@ export class CommandInput extends Input {
   private matches(): string[] {
     const value = this.getValue();
     if (!value.startsWith("/") || this.opts.disabled()) return [];
-    const commands = this.opts.home ? ["/provider", "/model", "/new", "/list", "/help"] :
+    const commands = this.opts.home ? ["/provider", "/model", "/new", "/resume", "/list", "/help"] :
       ["/provider", "/model", "/tree", "/mic"];
     const match = /^\/(provider|model)\s+(.*)$/.exec(value);
     if (!match) return commands.filter(c => c.startsWith(value));

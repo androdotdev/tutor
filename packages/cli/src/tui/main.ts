@@ -15,7 +15,7 @@ export async function runTui(
   courseRoot: string,
   initialModule: ModuleDesc | undefined,
   userConfig: UserConfig,
-  opts?: { home?: boolean; voice?: boolean },
+  opts?: { home?: boolean; voice?: boolean; resume?: boolean },
 ): Promise<void> {
   const modules = await resolveCourse(courseRoot);
   // Home works without modules (fresh course-building folder); the picker and
@@ -46,6 +46,7 @@ export async function runTui(
     provider,
     initialModule,
     initialView: opts?.home ? "home" : "picker",
+    autoResume: opts?.resume,
     voice: opts?.voice,
     voiceOptions: resolveVoiceOptions(userConfig),
     transcribeOptions: resolveTranscribeOptions(userConfig),

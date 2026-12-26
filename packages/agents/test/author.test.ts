@@ -36,4 +36,16 @@ describe("buildAuthorPrompt", () => {
     expect(prompt).not.toContain("Write module/exercise/index.js");
     expect(prompt).not.toContain("Write module/README.md");
   });
+
+  test("grounds the module in the course subject and requires a complete lesson README", () => {
+    const prompt = buildAuthorPrompt(module, {
+      courseName: "Effective Effects",
+      courseTopic: "Effect-TS, the TypeScript effect library",
+    });
+    expect(prompt).toContain("Effect-TS, the TypeScript effect library");
+    expect(prompt).toContain("never drift to a generic adjacent topic");
+    expect(prompt).toContain("COMPLETE LESSON");
+    expect(prompt).toContain("700-1200 words");
+    expect(prompt).toContain("Feynman self-check");
+  });
 });

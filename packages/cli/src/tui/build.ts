@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { addModule, buildAuthorTools } from "@tutor/core";
 import {
   buildCourse,
+  clarifiedContext,
   createAuthorSession,
   loadCoursePlan,
   newCoursePlan,
@@ -113,7 +114,7 @@ export class BuildRunner {
     try {
       const existingPlan = loadCoursePlan(target);
       if (existingPlan && existingPlan.prompt === prompt) {
-        await this.resume(target, prompt, existingPlan);
+        await this.resumePlan(target, prompt, existingPlan);
         return;
       }
       if (existsSync(join(target, "modules"))) {
@@ -123,7 +124,7 @@ export class BuildRunner {
       await this.full(target, prompt);
     } catch (err) {
       if (this.abort.signal.aborted) {
-        this.note("interrupted — re-run /new <same prompt> to resume");
+        this.note("interrupted — run `lyceum resume` (or /resume) to continue from the next module");
       } else {
         this.note(`build failed: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -134,7 +135,23 @@ export class BuildRunner {
     }
   }
 
-  /** Fresh dir: clarify → research → plan → author every module. */
+  /** Resume from the checkpoint's next pending/failed module. */
+  async startResume(): Promise<void> {
+    if (this.running) return;
+    const plan = loadCoursePlan(this.ctx.courseRoot);
+    if (!plan) {
+      this.note("no course plan to resume — use /new <course name> to start a course");
+      return;
+    }
+    const left = plan.modules.filter((m) => m.status !== "drafted").length;
+    if (left === 0) {
+      this.note("all modules already drafted — nothing to resume");
+      return;
+    }
+    await this.start(plan.prompt);
+  }
+
+  /** Fresh dir: clarify → research → plan → author the next module. */
   private async full(target: string, prompt: string): Promise<void> {
     const provider = this.provider;
     this.note(`building course: "${prompt}" — ${provider.label} (${provider.modelId})`);
@@ -148,7 +165,7 @@ export class BuildRunner {
     });
     this.ensureNotAborted();
     this.endStage();
-    const context = `${prompt}\n\nClarified: ${recap}`;
+    const context = clarifiedContext(prompt, recap);
 
     this.beginStage("researching", "the topic");
     const { web_search } = buildAuthorTools({ courseRoot: target, modules: [] });
@@ -179,8 +196,8 @@ export class BuildRunner {
     await this.build(target, prompt, outline);
   }
 
-  /** Checkpoint match: draft the modules still pending/failed. */
-  private async resume(target: string, prompt: string, plan: CoursePlanFile): Promise<void> {
+  /** Checkpoint match: draft the next pending/failed module. */
+  private async resumePlan(target: string, prompt: string, plan: CoursePlanFile): Promise<void> {
     const left = plan.modules.filter((m) => m.status !== "drafted").length;
     if (left === 0) {
       this.note("all modules already drafted — nothing to resume");
@@ -224,7 +241,7 @@ export class BuildRunner {
     this.note(`authored ${module.dir} — files written: ${this.written.length}`);
   }
 
-  /** Author every module of an outline (continue-on-error, checkpointed). */
+  /** Author the next module of an outline (continue-on-error, checkpointed). */
   private async build(target: string, prompt: string, outline: CourseOutline): Promise<void> {
     this.beginStage("authoring", `${outline.modules.length} modules`);
     const result = await buildCourse({
@@ -240,8 +257,11 @@ export class BuildRunner {
     this.endStage();
     this.note(`${result.drafted}/${outline.modules.length} modules drafted`);
     for (const f of result.failed) this.note(`failed: ${f.title} — ${f.error}`);
+    const left = outline.modules.length - result.drafted;
     if (result.failed.length) {
-      this.note(`${result.failed.length} module(s) failed — re-run /new <same prompt> to resume`);
+      this.note(`${result.failed.length} module(s) failed — run \`lyceum resume\` (or /resume) to continue`);
+    } else if (left > 0) {
+      this.note(`${left} module(s) left — run \`lyceum resume\` (or /resume) for the next module`);
     } else {
       this.note(`course ready at ${target} — cd there and run lyceum`);
     }

@@ -34,10 +34,11 @@ const RESEARCH_FILE = join(".lyceum", "research.json");
 
 function buildResearchPrompt(): string {
   return [
-    "You are a research assistant for course authoring. Use the web_search tool to gather CURRENT, sourced facts about the course topic in your task (official docs, best practices, current API shapes).",
+    "You are a research assistant for course authoring.",
+    "FIRST resolve the exact subject in the ORIGINAL request. Named tools, languages, libraries, and products may be written without spacing or punctuation (for example \"effectts\" means the Effect TypeScript library — Effect-TS). Use web_search to confirm the canonical name and find its OFFICIAL documentation. The original request is authoritative; if the clarification is vague or seems to name a generic adjacent topic, ignore the drift and research the named subject. Never substitute general related concepts for a named library/tool/technology.",
+    "Use the web_search tool to gather CURRENT, sourced facts about that exact subject (official docs, best practices, current API shapes).",
     "Search as many times as you need. When done, write your findings to .lyceum/research.json using the write_file tool: a JSON object { findings: [{ claim, source_url, note? }], caveats? }.",
-    "Every finding MUST have a claim and a source_url of the page supporting it; if results are thin or conflicting, say so in caveats.",
-    "Never invent a source_url. After writing the file, reply with a one-line summary.",
+    "Every finding MUST have a claim and a source_url of the page supporting it; if results are thin or conflicting, say so in caveats. Never invent a source_url. After writing the file, reply with a one-line summary.",
   ].join(" ");
 }
 

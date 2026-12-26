@@ -6,23 +6,36 @@ import { buildAuthorTools, type PiAgentTool } from "@tutor/core";
 import { attachPiBridge, lastAssistantText, type TutorRuntimeEvent } from "./pi-events";
 
 /** Author-mode policy: how the agent writes a module the way an engineer would. */
-export function buildAuthorPrompt(module: ModuleDesc, opts?: { hasPolish?: boolean }): string {
+export function buildAuthorPrompt(
+  module: ModuleDesc,
+  opts?: { hasPolish?: boolean; courseName?: string; courseTopic?: string },
+): string {
   const base = `modules/${module.dir}`;
+  const subject = opts?.courseTopic
+    ? `Course: "${opts?.courseName ?? module.title}" — subject: "${opts.courseTopic}". ` +
+      `Every explanation, example, and exercise must teach this exact subject; never drift to a generic adjacent topic.`
+    : undefined;
   const lines = [
     `You are the course author for the module "${module.title}" (${module.dir}).`,
+    ...(subject ? [subject] : []),
     `Your job: write a complete, self-learning module using the tools available, in this order.`,
     `Every path you pass to write_file/read_file/run_tests MUST start with "${base}/" — that is`,
     `the module's real directory under the course's modules/ folder. Concretely:`,
     ``,
     `1. DESIGN the exercises first (test-first). Pick 3-5 concrete, graded exercises that`,
-    `   ramp in difficulty. For each you will write exactly one test.`,
+    `   ramp in difficulty and exercise the module's real concepts. For each you will write`,
+    `   exactly one test.`,
     `2. Write ${base}/tests/index.test.js using bun:test (describe/test/expect).`,
     `   Import the student symbols from "../exercise/index.js". The grader is the ONLY referee —`,
     `   each test asserts a small, unambiguous behavior.`,
     `3. Write ${base}/exercise/index.js: a stub that exports every graded function with an empty`,
     `   body and a // TODO comment — the learner fills these in.`,
-    `4. Write ${base}/README.md: the teaching — the concept, how to run the grader ("bun test"),`,
-    `   a setup/ then concept/ then task structure, and a Feynman self-check section.`,
+    `4. Write ${base}/README.md as a COMPLETE LESSON, not a bare outline (aim for 700-1200 words):`,
+    `   open with why the concept matters for this subject, teach every concept listed for the module`,
+    `   with concrete examples and at least two short, illustrative code snippets (never one of the`,
+    `   graded exercise answers), call out common pitfalls, show how to run the grader ("bun test"),`,
+    `   walk through the task structure (setup → concept → task), and end with a Feynman self-check`,
+    `   section that asks the learner to explain the ideas in their own words.`,
     `5. Run the grader: call run_tests with { module: "${module.dir}" } (its id "${module.id}" or`,
     `   title also work). Expected: the tests FAIL because the stub is empty — that is GOOD.`,
     `   But fix any import/syntax error the output reveals; the grader must execute to the`,
@@ -32,6 +45,9 @@ export function buildAuthorPrompt(module: ModuleDesc, opts?: { hasPolish?: boole
     `   instead of writing. Never paste search results or external code — write ORIGINAL`,
     `   exercises and explanations.`,
     `7. NEVER write to ${base}/solutions/ (it is redacted). Do not paste worked answers into README.`,
+    `   Never fabricate a fake copy of a third-party library (e.g. a local mock "effect" module).`,
+    `   If the real package is not installed in the course, keep graded exercises self-contained`,
+    `   in exercise/index.js with plain JS/TS while README teaches the real library API.`,
     `8. Close with a short summary: the graded function names and what the learner must implement.`,
     ``,
     `Absolute paths are safe; keep every write inside "${base}/".`,
@@ -47,6 +63,9 @@ export interface AuthorSessionOptions {
   modules: ModuleDesc[];
   module: ModuleDesc;
   provider: ProviderSelection;
+  /** Course name/topic for grounding the module in the requested subject. */
+  courseName?: string;
+  courseTopic?: string;
   maxIterations?: number;
   /** Extra tools appended to the author session (e.g. polish); never write-only bypasses. */
   extraTools?: PiAgentTool[];
@@ -65,7 +84,11 @@ export function createAuthorSession(opts: AuthorSessionOptions): AuthorSession {
   const agent = new Agent({
     streamFn: buildStreamFn(opts.provider),
     initialState: {
-      systemPrompt: buildAuthorPrompt(opts.module, { hasPolish: !!opts.extraTools?.length }),
+      systemPrompt: buildAuthorPrompt(opts.module, {
+        hasPolish: !!opts.extraTools?.length,
+        courseName: opts.courseName,
+        courseTopic: opts.courseTopic,
+      }),
       // A reasoning model can spend the whole 4k budget on thinking; authoring
       // needs room for thinking + the tool call that actually writes files.
       model: { ...buildModel(opts.provider), maxTokens: 8_192 },

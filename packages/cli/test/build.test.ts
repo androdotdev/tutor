@@ -5,6 +5,9 @@
 // (full happy path, interrupt, resume) is verified by the pty smoke against a
 // scripted fake LLM server.
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Transcript, HomeView } from "../src/tui/App";
 import { BuildRunner } from "../src/tui/build";
 import type { TUI } from "@earendil-works/pi-tui";
@@ -62,6 +65,24 @@ describe("BuildRunner submit routing", () => {
     expect(runner.submit("yes")).toBe(true);
     await expect(answer).resolves.toBe("yes");
   });
+
+  test("startResume explains when there is no course plan", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "lyceum-resume-none-"));
+    try {
+      const transcript = new Transcript();
+      const runner = new BuildRunner({
+        courseRoot: dir,
+        provider,
+        transcript,
+        onStatus: () => {},
+        idleStatus: "idle",
+      });
+      await runner.startResume();
+      expect(transcript.render(80).join("\n")).toContain("no course plan to resume");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("HomeView /new surface", () => {
@@ -88,5 +109,21 @@ describe("HomeView /new surface", () => {
     });
     home.focusable.onEscape?.();
     expect(quit).toBe(1);
+  });
+
+  test("/resume with no checkpoint explains there is nothing to resume", () => {
+    const dir = mkdtempSync(join(tmpdir(), "lyceum-home-resume-"));
+    try {
+      const home = new HomeView(tui, {
+        modules: [],
+        provider,
+        courseRoot: dir,
+        onQuit: () => {},
+      });
+      home.focusable.onSubmit?.("/resume");
+      expect(home.transcript.render(80).join("\n")).toContain("no course plan to resume");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

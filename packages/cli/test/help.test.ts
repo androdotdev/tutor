@@ -40,7 +40,7 @@ describe("CLI help is TUI-first", () => {
     expect(status).toBe(0);
     expect(out).toContain("Usage: lyceum [module] [options]");
     const shown = advertisedCommands(out);
-    for (const name of ["setup", "speak", "transcribe", "listen"]) {
+    for (const name of ["resume", "setup", "speak", "transcribe", "listen"]) {
       expect(shown).toContain(name);
     }
     for (const name of ["new", "run", "list", "provider"]) {
@@ -48,6 +48,7 @@ describe("CLI help is TUI-first", () => {
     }
     // Slash commands are documented in the footer.
     expect(out).toContain("/new <course name>");
+    expect(out).toContain("/resume");
     expect(out).toContain("/list");
     expect(out).toContain("/provider");
     expect(out).toContain("/tree");
@@ -62,5 +63,11 @@ describe("CLI help is TUI-first", () => {
     const provider = runCli(["provider"]);
     expect(provider.status).toBe(0);
     expect(provider.out).toContain("none configured");
+  });
+
+  test("resume without a course plan fails with a clear hint", () => {
+    const res = runCli(["resume"]);
+    expect(res.status).toBe(1);
+    expect(res.out).toContain("no resumable course found");
   });
 });

@@ -3,7 +3,7 @@
 // injected askUser seam, the recorded QA list, the empty-args fallback, and
 // the hard cap on ask_user invocations.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { runClarify } from "../src/clarify";
+import { clarifiedContext, runClarify } from "../src/clarify";
 import { resolveProvider, type ProviderSelection } from "@tutor/llms";
 
 type Step =
@@ -96,6 +96,16 @@ beforeAll(() => {
 
 afterAll(() => {
   server.stop(true);
+});
+
+describe("clarifiedContext", () => {
+  test("keeps the original request authoritative over a vague clarification", () => {
+    const context = clarifiedContext("effectts", "basics of effects and effect handlers for beginners");
+    expect(context).toContain("Original request (authoritative");
+    expect(context).toContain("effectts");
+    expect(context).toContain("Clarification (learner preferences; may be brief or vague");
+    expect(context).toContain("basics of effects");
+  });
 });
 
 describe("runClarify", () => {

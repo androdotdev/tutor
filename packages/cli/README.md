@@ -31,11 +31,19 @@ Open the Socratic TUI:
 - add `--voice` to speak each tutor reply aloud with Sarvam Bulbul TTS
   (requires `SARVAM_API_KEY`); `lyceum --voice` opens the module picker
 
+### `lyceum resume`
+
+Resume a checkpointed course build from `.lyceum/plan.json` in the TUI — it
+opens the home surface with the next pending/failed module already authoring.
+Use `/resume` on the home screen for the same thing. Fails with a clear hint
+when there is no plan or every module is already drafted.
+
 TUI commands:
 
 | Command | Action |
 | --- | --- |
-| `/new <course name>` | Build a course: clarify → research → plan → author every module (interactive, resumable) |
+| `/new <course name>` | Build a course: clarify → research → plan → author the next module (interactive, resumable) |
+| `/resume` | Continue the checkpointed course build from its next pending module |
 | `/list` | Show course module ids |
 | `/provider` | Search providers and connect with a masked key prompt |
 | `/model` | Search and switch models for the current provider |
@@ -196,9 +204,10 @@ Four stages run in sequence:
    `.lyceum/plan.json` as the checkpoint; the per-module delivery files are
    cleaned up afterwards. A model that plans in prose instead of writing files
    is rescued by parsing the outline out of its final text.
-4. **Build** — every module is authored in outline order (skeleton created
-   first: `exercise/`, `tests/`, `solutions/`), continuing past a failing
-   module. Each module's status is recorded in the checkpoint. A module is
+4. **Build** — the next pending module is authored in outline order (skeleton
+   created first: `exercise/`, `tests/`, `solutions/`), continuing past a
+   failing module; run `lyceum resume` or `/resume` for the next one. Each
+   module's status is recorded in the checkpoint. A module is
    `drafted` only when `tests/index.test.js`, `exercise/index.js`, and
    `README.md` all land under `modules/<dir>/`; anything else is `failed` with
    the missing files named. A model that ends a turn without writing files
@@ -229,10 +238,11 @@ every tool call with its arguments and outcome, and each run's finish reason —
 a fresh file per run, for debugging model behavior. It works in fresh, resume,
 and append-mode runs.
 
-**Resume** — re-running the same command rebuilds only modules still
-pending/failed; a fully drafted plan is a no-op. A different prompt in a
-directory that already has `modules/` appends one module with that title
-(today's `add`/`draft` behavior, folded into `new`).
+**Resume** — `lyceum resume` (or `/resume` in the TUI) continues from the next
+module still pending/failed; re-running the same `lyceum new` command does the
+same, and a fully drafted plan is a no-op. A different prompt in a directory
+that already has `modules/` appends one module with that title (today's
+`add`/`draft` behavior, folded into `new`).
 
 A non-zero exit reports how many modules failed. In append mode the joined
 prompt is the new module's title (`lyceum new Query params`).

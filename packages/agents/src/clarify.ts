@@ -32,8 +32,24 @@ const MAX_CLARIFY_ITERATIONS = 10;
 
 function buildClarifyPrompt(): string {
   return [
-    "You are planning an interactive self-learning course from the task you are given. Ask up to 3 clarifying questions ONE AT A TIME using the ask_user tool: learner level, scope, format (interactive exercises vs reading vs both), and any module-count preference. ALWAYS pass the question text in the ask_user \"question\" argument — never call it empty. After each answer you may ask another question or finish. When you have enough, reply with a single short recap paragraph naming the topic, target level, and planned module count. Stop calling tools once you recap.",
+    "You are planning an interactive self-learning course from the task you are given.",
+    "FIRST identify the SPECIFIC subject the learner named using your own knowledge. Named tools, languages, libraries, and products are often written without spacing or punctuation (for example \"effectts\" means the Effect TypeScript library — Effect-TS — not generic side effects). The original request is authoritative: never replace a named subject with a generic adjacent concept.",
+    "Ask up to 3 clarifying questions ONE AT A TIME using the ask_user tool: learner level, scope, format (interactive exercises vs reading vs both), and any module-count preference. Ask about the learner's background or preferences — do not ask the learner to identify a subject they already named. If an answer is vague, terse, or contradicts the named subject, keep the named subject from the original request and infer sensible defaults.",
+    "ALWAYS pass the question text in the ask_user \"question\" argument — never call it empty. After each answer you may ask another question or finish.",
+    "When you have enough, reply with a single short recap paragraph naming the resolved subject explicitly (canonical library/tool/technology name and what it is), plus target level, scope, and planned module count. Stop calling tools once you recap.",
   ].join("\n");
+}
+
+/**
+ * Combine the original request and clarify recap into the context passed to
+ * research and planning. The original request stays authoritative so a vague
+ * or mistaken answer to a clarifying question cannot change the subject.
+ */
+export function clarifiedContext(prompt: string, recap: string): string {
+  return [
+    `Original request (authoritative — preserve its exact subject, library, or technology): ${prompt}`,
+    `Clarification (learner preferences; may be brief or vague — do not let it replace the original subject): ${recap}`,
+  ].join("\n\n");
 }
 
 /** Runs the clarify stage: ask the human a few questions, then get a recap. */

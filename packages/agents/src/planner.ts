@@ -49,13 +49,14 @@ function clampedCount(count: number | undefined): number | null {
 function buildPlanSystemPrompt(clamped: number | null): string {
   const base = [
     "You are a curriculum designer. Design a self-learning course from the task you are given: 2 to 8 modules, difficulty ramping intro → core → capstone.",
+    "The original request is authoritative. Keep its exact subject, library, tool, or technology throughout the outline name, topic, module titles, concepts, and sources. Never genericize a named subject into an adjacent concept (for example \"effectts\" means the Effect TypeScript library, so teach Effect-TS — not generic side effects). If the clarification is vague or conflicts, follow the original request and use research findings to resolve the canonical subject.",
     "",
     "Deliver the plan MODULE BY MODULE with the write_file tool — never one big file, never in your final text:",
     "1. First write .lyceum/outline.json = { name, topic } — the course name and topic only.",
     "2. Then write ONE file per module: .lyceum/modules/<id>.json = { id, title, concepts, difficulty, sources? },",
-    "   where id is a 2-digit number (01, 02, ...), title is a short phrase, concepts are 3-6 short phrases",
-    "   an authoring agent will teach, difficulty is one of intro|core|capstone, and sources lists the",
-    "   relevant urls from the research findings when provided.",
+    "   where id is a 2-digit number (01, 02, ...), title is a short phrase, concepts are 3-6 specific",
+    "   phrases an authoring agent will teach (name real APIs/functions/patterns from the subject, not vague labels),",
+    "   difficulty is one of intro|core|capstone, and sources lists the relevant urls from the research findings when provided.",
     "3. Continue until every module of the course has its own file under .lyceum/modules/.",
     "",
     "Ordering: the id IS the teaching sequence — 01 is the first lesson. Decide the order before",

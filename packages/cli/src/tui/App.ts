@@ -54,6 +54,8 @@ export interface LyceumAppOptions {
   initialModule?: ModuleDesc;
   /** Bare `lyceum` opens the home command surface; `--voice` opens the picker. */
   initialView?: "home" | "picker";
+  /** `lyceum resume` opened the home surface to continue the build automatically. */
+  autoResume?: boolean;
   /** Speak tutor replies aloud via Sarvam TTS (`--voice`). */
   voice?: boolean;
   /** Resolved Sarvam TTS settings (config + env) for --voice. */
@@ -509,7 +511,7 @@ export function runHomeCommand(
     }
     case "/help":
       return [
-        "commands: /new — build a course · /list — course modules · /provider — connect · /model — switch models · /help — this list",
+        "commands: /new — build a course · /resume — continue from the next module · /list — course modules · /provider — connect · /model — switch models · /help — this list",
         "open a module: lyceum <module>",
       ];
     default:
@@ -570,6 +572,7 @@ class HomeBanner implements Component {
 
     const commands: Array<[string, string, string]> = [
       ["/new", "<course name>", "build a course here"],
+      ["/resume", "", "continue from the next module"],
       ["/list", "", "browse modules"],
       ["/provider", "", "search and connect an LLM"],
       ["/model", "", "search and switch models"],
@@ -663,6 +666,11 @@ export class HomeView extends Container {
     return this.input;
   }
 
+  /** `lyceum resume`: continue building from the next pending/failed module. */
+  startResume(): void {
+    void this.runner.startResume();
+  }
+
   private submit(value: string): void {
     const text = value.trim();
     if (!text) return;
@@ -684,6 +692,8 @@ export class HomeView extends Container {
         } else {
           void this.runner.start(prompt);
         }
+      } else if (text === "/resume") {
+        this.runner.startResume();
       } else {
         for (const note of runHomeCommand(text, { modules: this.modules, provider: this.provider })) {
           this.transcript.add({ who: "note", text: note });
@@ -738,6 +748,7 @@ export class LyceumApp extends Container {
       this.openSession(opts.initialModule);
     } else if (opts.initialView === "home") {
       this.showHome();
+      if (opts.autoResume) (this.view as HomeView).startResume();
     } else {
       this.showList();
     }

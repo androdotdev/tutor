@@ -6,6 +6,7 @@ import { resolveCourse, findModule, type ModuleDesc } from "@tutor/shared";
 import { resolveProvider, type ProviderSelection } from "@tutor/llms";
 import {
   buildCourse,
+  clarifiedContext,
   createAuthorSession,
   fileLogger,
   loadCoursePlan,
@@ -30,6 +31,7 @@ const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 
 const HELP_FOOTER = `TUI (bare \`lyceum\` opens the command surface):
   /new <course name>        build a course (clarify → research → plan → author)
+  /resume                   continue from the next pending module
   /provider /model          connect a provider · switch models
   /list /help               modules · slash commands
   /tree /mic (Ctrl+R)       rewind a session · voice input (Saaras STT)
@@ -64,7 +66,7 @@ async function loadCourse(): Promise<{ courseRoot: string; modules: ModuleDesc[]
   return { courseRoot, modules };
 }
 
-async function launchTui(moduleArg?: string, opts?: { home?: boolean; voice?: boolean }): Promise<void> {
+async function launchTui(moduleArg?: string, opts?: { home?: boolean; voice?: boolean; resume?: boolean }): Promise<void> {
   // Home works in ANY folder — including a fresh course-building folder with
   // no modules/ yet (the /new pipeline creates it). The picker (`--voice`
   // without a module) and direct module sessions require a resolved course.
@@ -86,7 +88,11 @@ async function launchTui(moduleArg?: string, opts?: { home?: boolean; voice?: bo
   // out of the tsup entry graph; a static import would pull the terminal stack
   // into every invocation.
   const { runTui } = await import("./tui/main");
-  await runTui(courseRoot, initial, loadUserConfig(), { home: opts?.home, voice: opts?.voice });
+  await runTui(courseRoot, initial, loadUserConfig(), {
+    home: opts?.home,
+    voice: opts?.voice,
+    resume: opts?.resume,
+  });
 }
 
 const program = new Command("lyceum")
@@ -150,7 +156,7 @@ function printBuildSummary(result: BuildCourseResult, total: number): void {
 // TUI (`/new`); kept for scripts and advanced flags.
 program
   .command("new", { hidden: true })
-  .description("generate a course from a course name: clarify → research → plan → author every module")
+  .description("generate a course from a course name: clarify → research → plan → author the next module")
   .argument("[course...]", "course name — every word is the name, no quotes needed, e.g. make a docker course (a module title in append mode)")
   .option("--dir <path>", "course directory (default: current directory)")
   .option("--modules <n>", "override the module count (2-8)")
@@ -194,7 +200,10 @@ program
           logFile,
         });
         printBuildSummary(result, existingPlan.outline.modules.length);
-        if (result.failed.length) throw new CliError(`${result.failed.length} module(s) failed — re-run lyceum new to resume`);
+        if (result.failed.length) throw new CliError(`${result.failed.length} module(s) failed — run lyceum resume to continue`);
+        if (result.drafted < existingPlan.outline.modules.length) {
+          console.log(`next: lyceum resume (${existingPlan.outline.modules.length - result.drafted} module(s) left)`);
+        }
         return;
       }
 
@@ -211,7 +220,7 @@ program
         console.log("clarifying…");
         console.log("waiting for model…"); // first-token latency can be long; never a silent hang
         const { recap } = await runClarify({ provider, prompt, progress: true, logFile });
-        context = `${prompt}\n\nClarified: ${recap}`;
+        context = clarifiedContext(prompt, recap);
       }
 
       // 2. Research: always runs (web_search is a required stage); --no-research
@@ -239,15 +248,36 @@ program
       saveCoursePlan(newCoursePlan(targetDir, prompt, outline));
       console.log(`planned ${outline.modules.length} modules: ${outline.modules.map((m) => m.title).join(", ")}`);
 
-      // 4. Author every module (continue-on-error; resume via the checkpoint).
+      // 4. Author the next module (continue-on-error; resume via the checkpoint).
       console.log("authoring…");
       console.log("waiting for model…");
       const result = await buildCourse({ provider, limit: 1, courseRoot: targetDir, outline, prompt, progress: true, logFile });
       printBuildSummary(result, outline.modules.length);
-      if (result.failed.length) throw new CliError(`${result.failed.length} module(s) failed — re-run lyceum new to resume`);
-      console.log(`Open it:  cd ${targetDir} && lyceum`);
+      if (result.failed.length) throw new CliError(`${result.failed.length} module(s) failed — run lyceum resume to continue`);
+      if (result.drafted < outline.modules.length) {
+        console.log(`next: lyceum resume (${outline.modules.length - result.drafted} module(s) left)`);
+      } else {
+        console.log(`Open it:  cd ${targetDir} && lyceum`);
+      }
     },
   );
+
+// Resume the pending/failed modules of the course checkpoint in the TUI.
+program
+  .command("resume")
+  .description("resume building a course from its next pending module in the TUI")
+  .action(async () => {
+    const courseRoot = findCourseRoot(process.cwd()) ?? process.cwd();
+    const plan = loadCoursePlan(courseRoot);
+    if (!plan) {
+      throw new CliError("no resumable course found (.lyceum/plan.json). Run `lyceum` and /new <course name> first.");
+    }
+    const left = plan.modules.filter((m) => m.status !== "drafted").length;
+    if (left === 0) {
+      throw new CliError("all modules are already drafted — open the course with `lyceum`");
+    }
+    await launchTui(undefined, { home: true, resume: true });
+  });
 
 // Hidden compatibility alias for the old `lyceum run [module]` entry point.
 program
