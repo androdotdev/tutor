@@ -13,10 +13,14 @@ const PAGE = `<!doctype html>
 <style>
 :root{color-scheme:light dark}
 body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:16px}
-.msg{white-space:pre-wrap;margin:10px 0}
+.msg{margin:10px 0}
+.body{white-space:pre-wrap}
 .who{font-weight:600}
 .thinking{opacity:.65;animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
+.body code{font-family:ui-monospace,monospace;background:rgba(127,127,127,.18);padding:1px 4px;border-radius:4px}
+.body .codeblock{display:block;white-space:pre-wrap;background:rgba(127,127,127,.18);padding:8px;border-radius:6px;margin:6px 0}
+.body .codeblock code{background:none;padding:0}
 form{display:flex;gap:8px;position:sticky;bottom:0;background:Canvas;padding:8px 0}
 #q{flex:1;padding:8px}
 button{padding:8px 12px;cursor:pointer}
@@ -30,17 +34,38 @@ button:disabled{cursor:default;opacity:.5}
 <form id="f"><input id="q" placeholder="what did you try?" autocomplete="off"><button type="button" id="mic">mic</button><button id="send">send</button></form>
 <script>
 const $ = (id) => document.getElementById(id);
+function escapeHtml(s) {
+  return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+function renderMarkdown(text) {
+  const blocks = [];
+  let html = escapeHtml(text).replace(/\`\`\`([a-zA-Z0-9_+-]*)\\n?([\\s\\S]*?)\`\`\`/g, (_, lang, code) => {
+    const i = blocks.push('<span class="codeblock"><code>' + code.replace(/\\n$/, "") + "</code></span>") - 1;
+    return "@@CODEBLOCK" + i + "@@";
+  });
+  html = html
+    .replace(/\`([^\`\\n]+)\`/g, "<code>$1</code>")
+    .replace(/\\*\\*([^*\\n]+)\\*\\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\\*([^*\\n]+)\\*/g, "$1<em>$2</em>")
+    .replace(/^#{1,6}\\s+(.+)$/gm, "<strong>$1</strong>")
+    .replace(/^\\s*[-*+]\\s+(.+)$/gm, "• $1")
+    .replace(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)/g, "$1");
+  return html.replace(/@@CODEBLOCK(\\d+)@@/g, (_, i) => blocks[+i]);
+}
 function addMsg(who, text) {
-  const p = document.createElement("p");
-  p.className = "msg";
+  const wrap = document.createElement("div");
+  wrap.className = "msg";
+  const line = document.createElement("div");
   const label = document.createElement("span");
   label.className = "who";
   label.textContent = who + ": ";
   const body = document.createElement("span");
+  body.className = "body";
   body.textContent = text;
-  p.append(label, body);
-  $("log").append(p);
-  return { p, body };
+  line.append(label, body);
+  wrap.append(line);
+  $("log").append(wrap);
+  return { p: wrap, wrap, body };
 }
 fetch("/api/modules").then(r => r.json()).then(ms => ms.forEach(m => $("mod").add(new Option(m.title, m.id))));
 $("mod").onchange = () => $("log").replaceChildren();
@@ -70,11 +95,18 @@ $("f").onsubmit = async (e) => {
   busy = true; $("q").value = ""; $("send").disabled = true; $("mod").disabled = true;
   addMsg("you", text);
   const msg = addMsg("tutor", "thinking…");
-  msg.p.classList.add("thinking");
+  msg.wrap.classList.add("thinking");
   const clips = [];
   const audioQueue = [];
   let audioBusy = false;
   let firstText = true;
+  let rawText = "";
+  const render = () => {
+    const text = rawText.replace(/^\\s+/, "").replace(/\\s+$/, "");
+    if (!text) return;
+    if (firstText) { firstText = false; msg.wrap.classList.remove("thinking"); }
+    msg.body.innerHTML = renderMarkdown(text);
+  };
   function pumpAudio() {
     if (audioBusy || !audioQueue.length) return;
     audioBusy = true;
@@ -84,7 +116,7 @@ $("f").onsubmit = async (e) => {
     a.play().catch(next);
   }
   function ensureReplay() {
-    if (msg.p.querySelector(".voice")) return;
+    if (msg.wrap.querySelector(".voice")) return;
     const wrap = document.createElement("div");
     wrap.className = "voice";
     const btn = document.createElement("button");
@@ -92,7 +124,7 @@ $("f").onsubmit = async (e) => {
     btn.textContent = "replay voice";
     btn.onclick = () => playClips(clips);
     wrap.append(btn);
-    msg.p.append(wrap);
+    msg.wrap.append(wrap);
   }
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
@@ -113,8 +145,8 @@ $("f").onsubmit = async (e) => {
         let ev;
         try { ev = JSON.parse(line); } catch { continue; }
         if (ev.type === "text") {
-          if (firstText) { msg.body.textContent = ""; firstText = false; msg.p.classList.remove("thinking"); }
-          msg.body.textContent += ev.text;
+          rawText += ev.text;
+          render();
         } else if (ev.type === "audio") {
           clips.push(ev.url);
           ensureReplay();
@@ -128,10 +160,11 @@ $("f").onsubmit = async (e) => {
         }
       }
     }
-    if (firstText && msg.body.textContent === "thinking…") msg.body.textContent = "(no reply)";
+    if (firstText) { msg.body.textContent = "(no reply)"; msg.wrap.classList.remove("thinking"); }
     if (voiceNote) addMsg("note", "voice error: " + voiceNote);
   } catch (err) {
-    msg.p.classList.remove("thinking");
+    msg.wrap.classList.remove("thinking");
+    if (firstText) { msg.body.textContent = ""; firstText = false; }
     msg.body.textContent += (msg.body.textContent ? "\\n" : "") + "error: " + err.message;
   } finally {
     finishUi();
