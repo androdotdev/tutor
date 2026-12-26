@@ -91,6 +91,20 @@
         "vite": "^5.4.11",
       },
     },
+    "packages/web-app": {
+      "name": "@tutor/web-app",
+      "version": "0.0.0",
+      "dependencies": {
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1",
+      },
+      "devDependencies": {
+        "@types/react": "^18.3.12",
+        "@types/react-dom": "^18.3.1",
+        "@vitejs/plugin-react": "^4.3.4",
+        "vite": "^5.4.11",
+      },
+    },
   },
   "packages": {
     "@androff/tutor-ai": ["@androff/tutor-ai@workspace:packages/cli"],
@@ -372,6 +386,8 @@
     "@tutor/voice": ["@tutor/voice@workspace:packages/voice"],
 
     "@tutor/web": ["@tutor/web@workspace:packages/web"],
+
+    "@tutor/web-app": ["@tutor/web-app@workspace:packages/web-app"],
 
     "@types/babel__core": ["@types/babel__core@7.20.5", "", { "dependencies": { "@babel/parser": "^7.20.7", "@babel/types": "^7.20.7", "@types/babel__generator": "*", "@types/babel__template": "*", "@types/babel__traverse": "*" } }, "sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA=="],
 

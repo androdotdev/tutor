@@ -38,6 +38,18 @@ opens the home surface with the next pending/failed module already authoring.
 Use `/resume` on the home screen for the same thing. Fails with a clear hint
 when there is no plan or every module is already drafted.
 
+### `lyceum web [--port <n>]`
+
+Open the local web GUI in your browser (default `http://localhost:4321`). The
+server binds `127.0.0.1` only and rejects foreign `Host`/`Origin` requests, so
+it is never exposed to the network. It reuses the same module sessions,
+README notes, saved history, and Sarvam STT/TTS as the TUI; provider keys stay
+server-side. Spoken replies are saved under `session/audio/<module-id>/` and
+can be replayed from each reply.
+
+The built UI ships with the published CLI. In a repo checkout, run
+`bun run build` once before launching `lyceum web` from source.
+
 TUI commands:
 
 | Command | Action |

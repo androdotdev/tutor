@@ -1,8 +1,11 @@
 # Lyceum web GUI — plan
 
-Status: draft prototype exists in `packages/cli/src/web.ts` (commits
-`60ffa05`, `419a25d`, `8b843af`). This document captures the draft's UX,
-decisions, and the path to a proper local web GUI.
+Status: **Phases 1–2 done.** The local server lives in `packages/cli/src/web.ts`
+with route/stream tests in `packages/cli/test/web.test.ts`; the React + Vite
+client lives in `packages/web-app/` with markdown/stream tests. `bun run build`
+builds the app and copies it to `packages/cli/dist/web`, so `lyceum web` works
+from the built CLI bundle. This document captures the UX, decisions, and
+remaining phases.
 
 ## Goal
 
@@ -88,30 +91,30 @@ The browser is a thin client:
 - language/voice controls
 - recording via `MediaRecorder` and uploading to `/api/stt`
 
-### Proposed package layout
+### Package layout
 
-Keep the marketing/landing page separate from the local app UI.
+The marketing/landing page stays separate from the local app UI.
 
 ```text
-packages/cli/src/web.ts             thin server adapter (Bun.serve)
-packages/cli/src/web-assets.ts      resolve built UI path (or dev URL)
-packages/web/                       landing page (existing)
-packages/web-app/                   local GUI React app (new, built with Vite)
+packages/cli/src/web.ts    thin server adapter (Bun.serve) + route guards/streaming
+packages/cli/dist/web/     built GUI assets copied by the CLI build
+packages/web-app/          local GUI React + Vite app (built to dist/)
+packages/web/              landing page (existing)
 ```
 
-Build/deploy notes:
+Build/deploy notes (implemented):
 
-- `lyceum web` must work from the published CLI package. The built app assets
-  need to ship with the CLI (e.g. build Vite output into a package folder that
-  is included in `packages/cli/package.json` `files`, or inline/serve from a
-  known `dist/web` path).
-- During development, server can proxy/serve Vite dev server or serve the
-  built `dist`.
+- `packages/cli`'s `build` script runs the `packages/web-app` Vite build, then
+  `tsup` bundles the CLI and copies `web-app/dist` to `packages/cli/dist/web`.
+- `resolveWebAssetsDir()` checks `$LYCEUM_WEB_DIR`, the bundled `dist/web`
+  directory, and the workspace `packages/web-app/dist` (for running from
+  source). `lyceum web` fails with a clear message if assets are missing.
 - The CLI bundle stays self-contained; the web app is static JS/CSS/HTML.
 
-## API (target)
+## API
 
-Move from the current inline endpoints to a small, typed surface:
+The inline prototype's endpoints are now a small, typed surface in
+`createWebFetchHandler()` (injectable for tests):
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -145,11 +148,13 @@ auto-plays when `say` was requested, and keeps clips for replay.
 - Bind `127.0.0.1`, never `0.0.0.0` by default.
 - Validate `Host` and `Origin` against the local host/port; reject other origins
   (`403`).
-- Never expose provider keys or `solutions/` content via API.
-- Audio file route validates module id + filename and serves only from
-  `session/audio/<module-id>/`.
+- Never expose provider keys or `solutions/` content via API (notes endpoint
+  reads only the module README and applies the spoiler check).
+- Static asset route blocks path traversal; audio file route validates module id
+  + filename and serves only from `session/audio/<module-id>/`.
+- Strict CSP on the app shell (`default-src 'self'`, no remote scripts/media).
 - Future hardening: per-launch token/pairing link (similar to OpenCode
-  `opencode pair`), strict CSP, and explicit opt-in for any remote/tunnel mode.
+  `opencode pair`) and explicit opt-in for any remote/tunnel mode.
 - No telemetry. Session history and audio remain on disk locally.
 
 ## Voice and language design
@@ -188,21 +193,21 @@ auto-plays when `say` was requested, and keeps clips for replay.
 
 ## Phases
 
-1. **Doc + extraction** (this plan): keep prototype as spec; extract server
-   helpers/API from inline page; add tests for route guards and stream parsing.
-2. **Minimal React app**: module picker, notes panel, chat stream, markdown,
-   thinking state, replay audio, mic STT. Start via `lyceum web`.
-3. **Voice polish**: language selector, notes explain/listen, latency
-   improvements, clip history.
+1. **Doc + extraction** — **done**: server helpers/API extracted from the
+   inline page, notes/history routes added, route guards and chat stream tested.
+2. **Minimal React app** — **done**: `packages/web-app` with module picker,
+   notes panel, repository-stored history restore, streaming chat, safe
+   markdown (including tables), thinking state, queued/replayable audio, and
+   mic STT. Started via `lyceum web`.
+3. **Voice polish**: per-session language selector, notes explain/listen,
+   latency improvements, clip history/indexing.
 4. **Course builder in web**: clarify/research/plan/author/resume UI on top of
    `BuildRunner`/`buildCourse` checkpoints.
-5. **Hardening & packaging**: asset bundling into CLI package, pairing/token
-   option, CSP, tests, release.
+5. **Hardening & packaging**: pairing/token option, release; asset bundling,
+   CSP, and tests are in place.
 
 ## Open questions
 
-- Should the web app live in a new `packages/web-app` or under `packages/web`
-  with a separate entry/build?
 - Should saved audio clips be per-message grouped/indexed (so history can
   replay them after reload) rather than only filename-ordered?
 - How should the language selector interact with the tutor prompt vs README

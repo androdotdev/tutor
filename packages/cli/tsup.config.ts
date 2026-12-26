@@ -1,4 +1,5 @@
 import { defineConfig } from "tsup";
+import { cpSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const pkgDir = fileURLToPath(new URL(".", import.meta.url));
@@ -25,4 +26,8 @@ export default defineConfig({
   alias: workspaceAlias,
   // Everything (official @earendil-works/pi-tui, @tutor/*, commander) is
   // bundled so the published tarball is self-contained; pi-tui is pure JS.
+  // The built web-app static assets ship beside bin.js in dist/web.
+  async onSuccess() {
+    cpSync(`${pkgDir}../web-app/dist`, `${pkgDir}dist/web`, { recursive: true });
+  },
 });

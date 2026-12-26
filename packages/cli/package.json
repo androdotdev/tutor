@@ -16,7 +16,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "bun run --cwd ../web-app build && tsup",
     "typecheck": "bunx tsc --noEmit",
     "prepublishOnly": "bun run build"
   },

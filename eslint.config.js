@@ -22,8 +22,8 @@ export default tseslint.config(
     },
   },
   {
-    // packages/web is a React + Vite browser app (landing page).
-    files: ["packages/web/**/*.{ts,tsx}"],
+    // packages/web is the landing page and packages/web-app is the local GUI.
+    files: ["packages/web/**/*.{ts,tsx}", "packages/web-app/**/*.{ts,tsx}"],
     languageOptions: {
       globals: {
         ...globals.browser,

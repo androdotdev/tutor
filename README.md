@@ -17,6 +17,9 @@ agent loop.
   Live streaming responses in native terminal scrollback, plus optional voice
   input (Ctrl+R / `/mic` → Sarvam Saaras STT) and spoken replies (`--voice` →
   Sarvam Bulbul TTS).
+- **Local web GUI** — `lyceum web` serves a loopback-only browser client with
+  module notes, chat history, streaming replies, replayable spoken audio, and
+  microphone input. Provider keys stay server-side.
 - **Spoiler-proof** — `solutions/` and `project/solution.js` are mechanically
   gated: the model's `read_file` and `grep` tools refuse them at the code level,
   not just in the prompt.
@@ -90,6 +93,7 @@ launcher plus one-shot config/voice utilities.
 | --- | --- |
 | `lyceum` | Open the TUI home surface (`/new`, `/resume`, `/list`, `/provider`, `/model`, `/help`) |
 | `lyceum resume` | Resume the course checkpoint from its next pending module in the TUI |
+| `lyceum web [--port <n>]` | Open the local web GUI at `http://localhost:4321` (loopback only) |
 | `lyceum <module>` | Open the TUI straight into a module session |
 | `lyceum --voice` | Open the module picker and speak replies (Sarvam Bulbul TTS) |
 | `lyceum setup` | Write the user config to the XDG config dir (interactive) |
@@ -192,7 +196,9 @@ Each module keeps its conversation in `<course>/session/<module-id>.json`
 turns are seeded into the model, so follow-up questions carry context. Writes
 are best-effort: a read-only course directory never breaks the chat.
 
-Add `session/` to your course's `.gitignore` so the conversations stay local.
+Web GUI voice clips are saved under `<course>/session/audio/<module-id>/` so
+they can be replayed. Add `session/` to your course's `.gitignore` so the
+conversations and audio stay local.
 
 ## Monorepo layout
 
@@ -204,7 +210,8 @@ packages/
 ├── llms/     # provider gateway (openai / openrouter / ollama)
 ├── voice/    # Sarvam Bulbul TTS + Saaras STT + microphone capture
 ├── shared/   # course-layout resolver, module types, spoiler checks
-└── web/      # React + Vite landing page (`bun run dev` in packages/web)
+├── web/      # React + Vite landing page (`bun run dev` in packages/web)
+└── web-app/  # local web GUI (built by `bun run build`, served by `lyceum web`)
 ```
 
 ## Development
@@ -213,11 +220,11 @@ Requires Bun >= 1.3.14.
 
 ```sh
 bun install
-bun test            # 159 tests: planner, course-builder, author, spoiler gates, provider, history, TTS/STT, TUI
+bun test            # planner, course-builder, author, spoiler gates, provider, history, TTS/STT, TUI, web
 bun run typecheck   # tsc --noEmit (typescript 6.0.3, strict)
 bun run lint        # eslint packages
 bun run smoke       # live agent-loop smoke against a mock SSE server
-bun run build       # bundle packages/cli with tsup
+bun run build       # build packages/web-app, bundle CLI, and copy web assets to dist/web
 ```
 
 `AGENTS.md` at the repo root is the tutor's own Socratic policy — the load-bearing
