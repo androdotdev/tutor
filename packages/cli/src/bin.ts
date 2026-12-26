@@ -262,6 +262,16 @@ program
     },
   );
 
+program
+  .command("web")
+  .description("open the tutor in your browser (localhost only)")
+  .option("--port <n>", "port to listen on", "4321")
+  .action(async (opts: { port: string }) => {
+    const { courseRoot } = await loadCourse();
+    const { runWeb } = await import("./web");
+    await runWeb(courseRoot, Number(opts.port));
+  });
+
 // Resume the pending/failed modules of the course checkpoint in the TUI.
 program
   .command("resume")
