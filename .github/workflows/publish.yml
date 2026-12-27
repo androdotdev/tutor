@@ -30,5 +30,11 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Publish to npm
-        run: npm publish --access public
+        run: |
+          VERSION="${GITHUB_REF_NAME#cli-v}"
+          if npm view "@androff/tutor-ai@${VERSION}" version >/dev/null 2>&1; then
+            echo "@androff/tutor-ai@${VERSION} already published, skipping."
+            exit 0
+          fi
+          npm publish --access public
         working-directory: packages/cli
