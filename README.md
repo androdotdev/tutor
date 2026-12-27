@@ -10,9 +10,9 @@
 
 ## Demo
 
-<video src="https://github.com/androdotdev/tutor/raw/main/lyceum-launch.mp4" controls muted playsinline width="900"></video>
+[![Lyceum launch demo](assets/lyceum-launch-poster.jpg)](./lyceum-launch.mp4)
 
-If the player doesn't load, [download/watch the launch video](./lyceum-launch.mp4).
+_Click the image to watch/download the launch video._
 
 ## What a lesson feels like
 
