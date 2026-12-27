@@ -6,6 +6,8 @@ Socratic tutor & author for self-learning courses. A provider-agnostic coach
 that never reveals solutions, never pastes finished code, and uses the course's
 own `bun test` suite as the only grader.
 
+Demo: https://github.com/androdotdev/tutor/blob/main/lyceum-launch.mp4
+
 ## Install
 
 ```sh

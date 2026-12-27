@@ -8,6 +8,12 @@
 
 [Quickstart](#quickstart) · [Voice](#voice-and-hinglish) · [Providers](#choosing-a-model) · [CLI reference](packages/cli/README.md) · [Development](#development)
 
+## Demo
+
+<video src="https://github.com/androdotdev/tutor/raw/main/lyceum-launch.mp4" controls muted playsinline width="900"></video>
+
+If the player doesn't load, [download/watch the launch video](./lyceum-launch.mp4).
+
 ## What a lesson feels like
 
 Imagine you're setting up an Express app. The server starts, but a test expected one POST route registration and found zero.
