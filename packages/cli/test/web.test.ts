@@ -371,3 +371,56 @@ describe("speech chunk helpers", () => {
     expect(audioExt("audio/ogg; codecs=opus")).toBe("ogg");
   });
 });
+
+describe("web language picker", () => {
+  for (const [language, code, mode] of [
+    ["Hinglish", "hi-IN", "codemix"],
+    ["Hindi", "hi-IN", "transcribe"],
+    ["English", "en-IN", "transcribe"],
+  ] as const) {
+    test(`${language} controls transcription, tutoring and both playback routes`, async () => {
+      const spoken: string[] = [];
+      const turns: unknown[] = [];
+      const handler = createWebFetchHandler({
+        courseRoot: root, modules, config, provider,
+        createSession: () => {
+          const session = fakeSession([], "");
+          session.ask = async (input, preference) => {
+            turns.push([input, preference]);
+            return "What did you try?";
+          };
+          return session;
+        },
+        transcribe: async (_, opts) => {
+          expect(opts.languageCode).toBe(code);
+          expect(opts.mode).toBe(mode);
+          return { transcript: "hello" };
+        },
+        synthesize: async (_, opts) => {
+          spoken.push(opts.languageCode!);
+          return { audio: Buffer.from("RIFFclip"), mimeType: "audio/wav" };
+        },
+      });
+      const stt = await call(handler, "/api/stt?language="+language, {method:"POST",body:"audio"});
+      expect(await stt.text()).toBe("hello");
+      for(const route of ["chat","speak"]){
+        const response=await call(handler,"/api/"+route,{
+          method:"POST", headers:{"content-type":"application/json"},
+          body:JSON.stringify({id:"01",text:"hello",say:true,language}),
+        });
+        expect(await response.text()).toContain('"type":"audio"');
+      }
+      expect(turns).toEqual([["hello",language]]);
+      expect(spoken).toEqual([code,code]);
+    });
+  }
+
+  test("rejects unrecognized language instructions", async () => {
+    const handler=createWebFetchHandler({courseRoot:root,modules,config,provider});
+    for (const path of ["/api/stt?language=unknown","/api/chat","/api/speak"]){
+      const res=await call(handler,path,{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({id:"01",text:"hello",language:"unknown"})});
+      expect(res.status).toBe(400);
+    }
+  });
+});

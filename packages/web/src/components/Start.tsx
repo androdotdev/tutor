@@ -1,29 +1,64 @@
+import { useState } from "react";
+import { Check, Copy } from "lucide-react";
+
+export function CopyCommand({ command }: { command: string }) {
+  const [state, setState] = useState<"ready" | "copied" | "manual">("ready");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command);
+      setState("copied");
+    } catch {
+      setState("manual");
+    }
+    window.setTimeout(() => setState("ready"), 2400);
+  }
+  return (
+    <div className="command">
+      <code>{command}</code>
+      <button onClick={copy} aria-label={`Copy ${command}`}>
+        {state === "copied" ? <Check /> : <Copy />}
+      </button>
+      <small role="status">
+        {state === "manual"
+          ? "Select the command to copy it manually"
+          : state === "copied"
+            ? "Copied"
+            : ""}
+      </small>
+    </div>
+  );
+}
+
 export default function Start() {
   return (
     <section className="start" id="start">
-      <div className="wrap">
-        <h2>Start in three commands</h2>
-        <ol className="steps">
+      <div className="wrap split">
+        <div>
+          <div className="eyebrow">Quickstart</div>
+          <h2>Build your first course.</h2>
+          <p>
+            You’ll need <a href="https://bun.sh/">Bun 1.3.14 or newer</a> and a
+            chat provider. Voice is optional.
+          </p>
+        </div>
+        <ol>
           <li>
-            <span className="step-n">1</span>
-            <div>
-              <p>Install the tutor (requires <a href="https://bun.sh" rel="noopener">Bun</a> ≥ 1.3.14):</p>
-              <pre><code>npm install -g @androff/tutor-ai</code></pre>
-            </div>
+            Install Lyceum in your terminal.
+            <CopyCommand command="bun install -g @androff/tutor-ai" />
           </li>
           <li>
-            <span className="step-n">2</span>
-            <div>
-              <p>Make a folder and step into it — lyceum builds wherever you are:</p>
-              <pre><code>{"mkdir my-docker-course && cd my-docker-course"}</code></pre>
-            </div>
+            Start in an empty folder.
+            <CopyCommand command={"mkdir express-course && cd express-course\nlyceum"} />
           </li>
           <li>
-            <span className="step-n">3</span>
-            <div>
-              <p>Open lyceum, then build the course from inside:</p>
-              <pre><code>{"lyceum\n# then, inside:\n/new make a docker course"}</code></pre>
-            </div>
+            In Lyceum, use <code>/provider</code> to connect and{" "}
+            <code>/model</code> to pick a model. Try this prompt.
+            <CopyCommand command="/new Express app setup and routing" />
+          </li>
+          <li>
+            Once the first module is ready, run this in another terminal in the
+            same folder.
+            <CopyCommand command="lyceum web" />
           </li>
         </ol>
       </div>

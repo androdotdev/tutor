@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSpoiler, resolveCourse, type ModuleDesc } from "@tutor/shared";
+import { isLanguage, languages, isSpoiler, resolveCourse, type ModuleDesc } from "@tutor/shared";
 import { resolveProvider, type ProviderSelection } from "@tutor/llms";
 import {
   createTutorSession,
@@ -251,11 +251,14 @@ export function createWebFetchHandler(options: WebAppOptions) {
 
     if (req.method === "POST" && url.pathname === "/api/stt") {
       try {
+        const language = url.searchParams.get("language");
+        if (language !== null && !isLanguage(language)) return new Response("unknown language", { status: 400 });
         const audio = new Uint8Array(await req.arrayBuffer());
         if (!audio.length) return new Response("empty audio", { status: 400 });
         const contentType = (req.headers.get("content-type") ?? "audio/webm").split(";")[0]?.trim();
         const result = await transcribe(audio, {
           ...resolveTranscribeOptions(config),
+          ...(language ? { mode: languages[language].mode, languageCode: languages[language].code } : {}),
           filename: "clip.webm",
           mimeType: contentType || "audio/webm",
         });
@@ -275,11 +278,13 @@ export function createWebFetchHandler(options: WebAppOptions) {
       } catch {
         return new Response("bad request", { status: 400 });
       }
-      const { id, text, languageCode } = (payload ?? {}) as {
+      const { id, text, languageCode, language } = (payload ?? {}) as {
         id?: unknown;
         text?: unknown;
         languageCode?: unknown;
+        language?: unknown;
       };
+      if (language !== undefined && !isLanguage(language)) return new Response("unknown language", { status: 400 });
       if (typeof id !== "string" || typeof text !== "string" || !text.trim()) {
         return new Response("bad request", { status: 400 });
       }
@@ -287,7 +292,9 @@ export function createWebFetchHandler(options: WebAppOptions) {
       if (!module) return new Response("module not found", { status: 404 });
 
       const speechOptions = resolveVoiceOptions(config);
-      if (typeof languageCode === "string" && languageCode.trim()) {
+      if (language) {
+        speechOptions.languageCode = languages[language].code;
+      } else if (typeof languageCode === "string" && languageCode.trim()) {
         speechOptions.languageCode = languageCode.trim();
       }
       const chunks = splitText(markdownToSpeech(text));
@@ -338,12 +345,14 @@ export function createWebFetchHandler(options: WebAppOptions) {
       } catch {
         return new Response("bad request", { status: 400 });
       }
-      const { id, text, say, languageCode } = (payload ?? {}) as {
+      const { id, text, say, languageCode, language } = (payload ?? {}) as {
         id?: unknown;
         text?: unknown;
         say?: unknown;
         languageCode?: unknown;
+        language?: unknown;
       };
+      if (language !== undefined && !isLanguage(language)) return new Response("unknown language", { status: 400 });
       if (typeof id !== "string" || typeof text !== "string" || !text.trim()) {
         return new Response("bad request", { status: 400 });
       }
@@ -372,7 +381,9 @@ export function createWebFetchHandler(options: WebAppOptions) {
 
       const encoder = new TextEncoder();
       const speechOptions = resolveVoiceOptions(config);
-      if (typeof languageCode === "string" && languageCode.trim()) {
+      if (language) {
+        speechOptions.languageCode = languages[language].code;
+      } else if (typeof languageCode === "string" && languageCode.trim()) {
         speechOptions.languageCode = languageCode.trim();
       }
       const audioDir = join(courseRoot, "session", "audio", module.id);
@@ -455,7 +466,7 @@ export function createWebFetchHandler(options: WebAppOptions) {
           });
 
           try {
-            const reply = await current.ask(text);
+            const reply = await current.ask(text, language);
             if (wantVoice) {
               if (!sawDelta && reply.trim()) enqueue(reply);
               if (buffer.trim()) enqueue(buffer);

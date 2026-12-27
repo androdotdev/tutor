@@ -1,237 +1,174 @@
-# lyceum — Socratic self-learning tutor
+<p align="center">
+  <img src="assets/lyceum.svg" width="108" alt="Lyceum tutor">
+</p>
 
-**Alpha.** APIs, storage layouts, and behavior can change without notice between
-0.3.x releases.
+# lyceum
 
-A provider-agnostic coach that drives interactive courses through **Socratic
-tutoring**: it never reveals solutions or pastes finished code, it asks what you
-tried / predicted / observed before answering, and it uses the course's own
-`bun test` suite as the only grader.
+**Learn to code out loud.** Lyceum is an open-source Socratic coding tutor for your terminal and browser. Pick a topic, build a course in a local folder, and talk through each exercise while you work in your own editor.
 
-Built as a small monorepo of packages on top of the `@earendil-works/pi-agent-core`
-agent loop.
+[Quickstart](#quickstart) · [Voice](#voice-and-hinglish) · [Providers](#choosing-a-model) · [CLI reference](packages/cli/README.md) · [Development](#development)
 
-## Features
+## What a lesson feels like
 
-- **Per-module TUI coach** — open a course, pick a module, chat with the tutor.
-  Live streaming responses in native terminal scrollback, plus optional voice
-  input (Ctrl+R / `/mic` → Sarvam Saaras STT) and spoken replies (`--voice` →
-  Sarvam Bulbul TTS).
-- **Local web GUI** — `lyceum web` serves a loopback-only browser client with
-  module notes, chat history, streaming replies, replayable spoken audio, and
-  microphone input. Provider keys stay server-side.
-- **Spoiler-proof** — `solutions/` and `project/solution.js` are mechanically
-  gated: the model's `read_file` and `grep` tools refuse them at the code level,
-  not just in the prompt.
-- **`run_tests` is the only grader** — the coach runs the module's own test
-  suite and relays the output verbatim.
-- **Module context** — each session injects the module README and your exercise
-  stub into the prompt, so the coach actually reads the question.
-- **Session history** — every conversation is stored under the course at
-  `session/<module-id>.json`; reopening a module resumes the transcript and
-  seeds the coach with your earlier turns.
-- **Per-user coaching config** — XDG config dir with provider defaults, custom
-  coaching instructions, and on-demand skills (see Configuration).
-- **Provider-agnostic** — OpenAI-compatible endpoints, OpenRouter, Ollama; env
-  vars or config file.
-- **Course generation** — `/new <course name>` inside the TUI runs a full
-  pipeline: clarifying questions, web research, a prerequisite-ordered
-  curriculum plan, then per-module authoring with an AI agent — checkpointed,
-  resumable (`lyceum resume` / `/resume` continues from the next pending
-  module), and verified (a module only counts as drafted once its README,
-  exercise stub, and test grader actually land under `modules/<dir>/`).
+Imagine you're setting up an Express app. The server starts, but a test expected one POST route registration and found zero.
 
-## Quick start
+> **You** — I created the app and started the server. Why is the test failing?
+>
+> **Lyceum** — What do you think `express()` returns? What did you do with that object before starting the server?
+
+That's an example exchange. You make a prediction, edit the exercise, and ask Lyceum to run the module's tests. The tutor uses the actual test output to guide the next question. Once the tests pass, it asks you to explain the fix in your own words.
+
+The [tutoring policy](AGENTS.md) calls for one hint at a time and leaves edits to you. The file tools block access to solution paths. The course's tests determine whether your work passes.
+
+## Quickstart
+
+Install [Bun](https://bun.sh/) 1.3.14 or newer. You'll also need a chat provider with a model that supports tool calls. Voice is optional.
+
+### 1. Start in an empty directory
 
 ```sh
-npm install -g @androff/tutor-ai
-mkdir my-course && cd my-course
+bun install -g @androff/tutor-ai
+mkdir express-course && cd express-course
 lyceum
 ```
 
-Bare `lyceum` opens the TUI home command surface. From there `/new <course name>`
-builds a course; `lyceum resume` (or `/resume`) continues a checkpointed build
-from its next pending module. Once modules exist, `lyceum <module>` opens a
-session (or `lyceum --voice` opens the module picker with spoken replies). Inside a
-session: ask about the exercise, let the coach run the tests, `/tree` rewinds,
-`Ctrl+R` (or `/mic`) toggles microphone input, `Esc` stops a run, `Ctrl+C`
-quits.
+You can also install with `npm install -g @androff/tutor-ai`. The CLI still runs on Bun.
 
-## Course layout
+### 2. Connect a model and create the course
 
-A course is any directory with `modules/`, one subdirectory per module:
+At the Lyceum home screen, type `/provider`. Search for a provider, check the endpoint, then enter your key in the masked prompt. Use `/model` to choose a model. If you've already configured a provider, you can skip straight to the course prompt.
 
-```
-course/
-├── package.json          # `bun test` is the referee for the whole course
-├── modules/
-│   └── 01-routing/
-│       ├── README.md     # module notes (injected into the coach's context)
-│       ├── exercise/     # student exercise files (index.js)
-│       ├── tests/        # the grader (index.test.js)
-│       ├── project/      # optional capstone (solution.js is gated)
-│       └── solutions/    # NEVER shown to the coach
-├── session/              # per-module conversation history (gitignore this)
-├── .lyceum/              # course-generation state (gitignore this)
-│   ├── research.json     # web research findings (research stage)
-│   ├── outline.json      # course name + topic (plan stage)
-│   └── plan.json         # checkpoint: prompt, full outline, per-module status
-└── PROGRESS.md           # Learn-in-Public progress notes (optional)
+```text
+/new Express app setup and routing
 ```
 
-Generate a course from inside the TUI with `/new <course name>` — the pipeline
-clarifies, researches, plans, and authors the next module, checkpoints progress
-in `.lyceum/plan.json`, and `lyceum resume` / `/resume` continues from there.
-The hidden `lyceum new <course-name>` CLI command remains available for scripts.
+Answer the tutor's questions about your goals and experience. Lyceum researches the topic, plans the course and writes the first module with notes, exercise files and tests. The exact module names depend on your answers.
 
-## TUI-first CLI
+**Use `/resume` to build the next module.** Each run drafts one module from the saved plan. From your shell, the equivalent is `lyceum resume`. Starting a different `/new` prompt in a directory that already contains `modules/` appends a module.
 
-Interactive work lives in the TUI and its slash commands; the CLI is just the
-launcher plus one-shot config/voice utilities.
+### 3. Open a lesson
 
-| Command | Description |
+| Where you want to work | How to start |
 | --- | --- |
-| `lyceum` | Open the TUI home surface (`/new`, `/resume`, `/list`, `/provider`, `/model`, `/help`) |
-| `lyceum resume` | Resume the course checkpoint from its next pending module in the TUI |
-| `lyceum web [--port <n>]` | Open the local web GUI at `http://localhost:4321` (loopback only) |
-| `lyceum <module>` | Open the TUI straight into a module session |
-| `lyceum --voice` | Open the module picker and speak replies (Sarvam Bulbul TTS) |
-| `lyceum setup` | Write the user config to the XDG config dir (interactive) |
-| `lyceum speak <text>` | Standalone Sarvam TTS playback (needs `SARVAM_API_KEY`) |
-| `lyceum transcribe <file>` | Transcribe an audio file with Sarvam Saaras STT |
-| `lyceum listen [--seconds <n>]` | Record a short microphone clip and transcribe it (Saaras STT) |
+| Browser | In another terminal in the course directory, run `lyceum web` and visit [localhost:4321](http://localhost:4321). Choose a module to see notes and chat side by side. |
+| Terminal | Type `/list` on the home screen. Quit with Ctrl+C, then run `lyceum <module>` in your shell, replacing `<module>` with a listed ID. |
+| Editor | Open the course folder alongside either interface. Find the module's exercise, read the bug comment, and tell the tutor what you expect before running tests. |
 
-TUI slash commands:
+If port 4321 is busy, use `lyceum web --port 4322`. The web server listens on loopback only.
 
-| Command | Description |
-| --- | --- |
-| `/new <course name>` | Build a course: clarify → research → plan → author the next module |
-| `/resume` | Continue the checkpointed course build from its next pending module |
-| `/list` | Show course module ids |
-| `/provider` | Search providers and connect with a masked key prompt |
-| `/model` | Search and switch models for the current provider |
-| `/help` | List home commands |
-| `/tree` | Rewind a session to any earlier turn |
-| `/mic` | Start / stop microphone input (same as `Ctrl+R`) |
+### Arrange the workspace
 
-Old CLI commands `new`, `run`, `list`, and `provider` still work for scripts
-but are hidden from `lyceum --help`. See
-[packages/cli/README.md](packages/cli/README.md) for the full CLI reference
-(commands, environment variables, config layout, TUI keys).
+Drag the divider between **Notes** and **Tutor**. Focus the divider and use the arrow keys to resize, or double-click it to reset. The browser remembers the split. In a narrow window, switch between Notes and Tutor using the header tabs.
 
-## Configuration
+Use the magnifier to find text in the lesson. Select a passage and choose **Quote selection in chat** to ask about it. Quick actions like **Run tests** put a request in your draft. Add your prediction and press Enter to send, or Shift+Enter for a new line.
 
-On the home screen or in chat, type `/pro` and press Tab to open the provider
-list. Type to filter, move with ↑/↓, and press Enter to select. Check the
-endpoint before pasting a key into the hidden prompt. Use `/model` the same
-way to change models. Esc cancels. Changes apply immediately. Environment
-overrides take priority again on restart. A model change using an unsaved
-environment key lasts only for this session.
+## Voice and Hinglish
 
-Lyceum remembers each provider’s key and last available model in
-`~/.config/lyceum/config.json` (or under `$XDG_CONFIG_HOME`). Keys are
-stored in plaintext with owner-only permissions. Switching with `/provider`
-reuses a key only for the same provider and endpoint. To replace a key,
-run `lyceum setup --provider <name>`.
+Sarvam **Saaras** transcribes your speech. **Bulbul** reads tutor replies aloud. You can use a separate provider for the conversation.
 
-Browse the [models.dev](https://models.dev) catalog and choose a provider.
+Set `SARVAM_API_KEY` in the environment of the process running Lyceum. Restart the web server if it was already running. For mixed Hindi and English input, try the code-mixed transcription mode.
 
 ```sh
-lyceum models                    # list compatible provider IDs
-lyceum models deepseek           # available model IDs, default first
-lyceum setup --provider deepseek # check the displayed endpoint and enter the key
-lyceum models --refresh          # force a catalog update
+export SARVAM_STT_MODE=codemix
+lyceum web
 ```
 
-Use `--model <id>` with `setup --provider` to override the default.
-OpenAI, OpenRouter and local Ollama retain their defaults. Other providers
-use the alphabetically first eligible model. The catalog includes HTTPS
-OpenAI-compatible endpoints with tool-capable text models. Sarvam offers chat
-models (such as `sarvam-105b`) alongside its voice APIs. For other endpoints
-use interactive `lyceum setup`.
+- **Browser** — Choose **Hinglish**, **Hindi** or **English** beside **Speak replies**. This sets the language for new tutor replies, dictation and speech. Hinglish uses code-mixed transcription and a Hindi voice. Choose **Default** to use your saved or environment voice settings. Click **Ask by voice**, allow microphone access, then click **Stop** or wait for the 29-second limit. Review the transcript before sending. Enable **Speak replies** to hear the tutor. Replay a response from its message.
+- **Terminal** — Run `lyceum --voice` and pick a module. Press Ctrl+R or use `/mic` to start and stop recording. The terminal sends the transcript when recording stops.
+- **Check voice separately** — Try `lyceum listen --seconds 5`, `lyceum transcribe question.wav`, or `lyceum speak "What did you try?"`. Terminal capture and playback use local audio utilities.
 
-The CLI checks for updates on catalog use after 24 hours. Offline, it uses
-the previous cache or the bundled snapshot. Setup saves the endpoint and
-model alongside the key, so catalog updates never reroute existing sessions.
-Run setup again to change the saved selection. In a source checkout use
-`bun run lyceum` in place of `lyceum`.
+For example, ask *“Maine server start kiya, phir bhi POST route ka test kyun fail ho raha hai?”* The transcription mode controls how speech becomes text. Set `SARVAM_TTS_LANGUAGE` separately for spoken output. See the [voice and environment options](packages/cli/README.md).
 
-For automatic detection, run `bun run lyceum setup --key-only` and paste an OpenAI or OpenRouter key.
-OpenRouter keys (`sk-or-`) use `openrouter/free`. Other keys default to OpenAI
-with `gpt-4o-mini`. This replaces saved chat settings and keeps voice settings.
-Use `/provider` to check the selection. For a custom endpoint use `lyceum setup`.
+## Choosing a model
 
-Environment variables take priority. A different environment key skips the
-saved key’s endpoint and model. Explicit URL and model overrides still apply.
+The provider picker uses a [models.dev](https://models.dev/) catalog of compatible providers and tool-capable text models. Type to filter, use the arrow keys to move and Enter to select. Esc cancels. You can switch providers and models from home or during chat.
 
-| Env var | Meaning |
+```sh
+lyceum models
+lyceum models deepseek
+lyceum setup --provider deepseek
+lyceum models --refresh
+```
+
+Use `lyceum setup` for a custom OpenAI-compatible endpoint. For a local model, configure `OLLAMA_HOST` and `TUTOR_MODEL`. A bundled catalog and a local cache keep provider discovery available offline. Course research and hosted services still need network access.
+
+| Setting | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY` | OpenAI or compatible API key |
-| `OPENROUTER_API_KEY` | OpenRouter key when OPENAI_API_KEY is unset |
-| `OPENAI_BASE_URL` | Base URL for an OpenAI-compatible endpoint |
-| `TUTOR_MODEL` | Model id |
-| `OLLAMA_HOST` | Ollama endpoint (implies the Ollama provider) |
-| `SARVAM_API_KEY` | Sarvam API key for Bulbul TTS and Saaras STT |
-| `SARVAM_TTS_MODEL` | Optional TTS model override (default `bulbul:v3`) |
-| `SARVAM_TTS_SPEAKER` | Optional Bulbul speaker name |
-| `SARVAM_TTS_LANGUAGE` | Optional BCP-47 language code (default `en-IN`) |
-| `SARVAM_STT_MODEL` | Optional STT model override (default `saaras:v4`) |
-| `SARVAM_STT_MODE` | Optional mode: `transcribe` (default), `translate`, `verbatim`, `translit`, `codemix` |
-| `SARVAM_STT_LANGUAGE` | Optional BCP-47 language code (omitted → auto-detect) |
-| `XDG_CONFIG_HOME` | Config base dir (default `~/.config`) |
+| `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | Supply chat credentials. The OpenAI key takes precedence when both are set. |
+| `OPENAI_BASE_URL`, `TUTOR_MODEL` | Override the endpoint and model ID. |
+| `SARVAM_API_KEY` | Enable speech recognition and synthesis. |
+| `SARVAM_STT_MODEL`, `SARVAM_STT_LANGUAGE`, `SARVAM_STT_MODE` | Configure transcription. Defaults are Saaras v4, automatic language detection and transcription. |
+| `SARVAM_TTS_MODEL`, `SARVAM_TTS_LANGUAGE`, `SARVAM_TTS_SPEAKER` | Configure speech. The default model is Bulbul v3 with `en-IN`. |
 
-Per-user config lives in `~/.config/lyceum/` (or `$XDG_CONFIG_HOME/lyceum`):
+Environment overrides take priority on restart. If the wrong provider is selected, check your exported keys, endpoint and model before reconnecting.
 
+## Commands to keep handy
+
+| In Lyceum | Action |
+| --- | --- |
+| `/help` | See available home commands. |
+| `/new <topic>` · `/resume` | Start a course or continue its saved plan. |
+| `/list` | Find module IDs. |
+| `/provider` · `/model` | Connect a provider or change models. |
+| `/tree` | Rewind a module conversation. Selecting a turn removes later turns from saved history. |
+| `/mic` · Ctrl+R | Start or stop voice input during a session. |
+| Esc · Ctrl+C | Stop the current action or quit Lyceum. |
+
+Run `lyceum --help` for shell commands. The [CLI guide](packages/cli/README.md) covers setup, custom instructions, skills and scripting.
+
+## Files and privacy
+
+A typical course folder looks like this. The module ID is illustrative.
+
+```text
+express-course/
+├── modules/
+│   └── 01-app-setup/
+│       ├── README.md          lesson notes
+│       ├── exercise/          files you edit
+│       └── tests/             module grader
+├── .lyceum/
+│   └── plan.json              course outline and build checkpoint
+└── session/
+    ├── 01-app-setup.json     conversation history
+    └── audio/                 replayable web voice clips
 ```
-lyceum/
-├── config.json        # { "provider": { apiKey, baseUrl, model }, "voice": { apiKey, model, speaker, languageCode, sttModel, sttLanguageCode, sttMode } }
-├── system-prompt.md   # coaching instructions (8 KB cap)
-└── skills/            # *.md skills, loaded on demand (list_skills / get_skill)
-```
 
-## Session history
-
-Each module keeps its conversation in `<course>/session/<module-id>.json`
-(JSON array of `{ who, text, ts }` turns, capped at 500). On resume the last 50
-turns are seeded into the model, so follow-up questions carry context. Writes
-are best-effort: a read-only course directory never breaks the chat.
-
-Web GUI voice clips are saved under `<course>/session/audio/<module-id>/` so
-they can be replayed. Add `session/` to your course's `.gitignore` so the
-conversations and audio stay local.
-
-## Monorepo layout
-
-```
-packages/
-├── agents/   # Socratic agent loop: session, policy (system prompt), authoring
-├── cli/      # `lyceum` — commander CLI + pi-tui TUI (published as @androff/tutor-ai)
-├── core/     # spoiler-gated tools: run_tests, read_file, grep
-├── llms/     # provider gateway (openai / openrouter / ollama)
-├── voice/    # Sarvam Bulbul TTS + Saaras STT + microphone capture
-├── shared/   # course-layout resolver, module types, spoiler checks
-├── web/      # React + Vite landing page (`bun run dev` in packages/web)
-└── web-app/  # local web GUI (built by `bun run build`, served by `lyceum web`)
-```
+- **Before sharing a course**, exclude `session/` and `.lyceum/` from version control. Review course files and tests before running code from an unfamiliar source.
+- **Provider keys** live in `~/.config/lyceum/config.json` or `$XDG_CONFIG_HOME/lyceum/config.json`. They are stored in plaintext with owner-only permissions. The picker reuses a saved key for the same provider and endpoint. Use `lyceum setup --provider <name>` to replace it.
+- **Network requests** depend on your configuration. The chosen model receives conversation and course context. Course research uses web search. Voice input sends audio to Sarvam, and voice playback sends reply text for synthesis. The browser talks to the local server, which holds the API keys.
 
 ## Development
 
-Requires Bun >= 1.3.14.
+Clone the repository and run these commands from the root.
 
 ```sh
 bun install
-bun test            # planner, course-builder, author, spoiler gates, provider, history, TTS/STT, TUI, web
-bun run typecheck   # tsc --noEmit (typescript 6.0.3, strict)
-bun run lint        # eslint packages
-bun run smoke       # live agent-loop smoke against a mock SSE server
-bun run build       # build packages/web-app, bundle CLI, and copy web assets to dist/web
+bun run lyceum --help
+bun run --cwd packages/web dev
 ```
 
-`AGENTS.md` at the repo root is the tutor's own Socratic policy — the load-bearing
-spec for how the coach behaves.
+The public landing page lives in [packages/web](packages/web). The local tutor UI lives in [packages/web-app](packages/web-app). To test the bundled experience, run `bun run build` at the repository root, then invoke `bun /absolute/path/to/tutor/packages/cli/dist/bin.js web` from a course directory.
 
-### Releases
+| Package | Responsibility |
+| --- | --- |
+| [cli](packages/cli) | Terminal UI, provider setup and local web server |
+| [agents](packages/agents) | Tutoring sessions, course planning and authoring |
+| [core](packages/core) · [shared](packages/shared) | Tool permissions, test execution and course discovery |
+| [llms](packages/llms) · [voice](packages/voice) | Chat providers and Sarvam audio |
+| [sdk](packages/sdk) | Shared exports for programmatic use |
 
-`packages/cli` is published to npm as `@androff/tutor-ai`. Version bumps land on
-`main`; the `cli-v<semver>` tag triggers the publish workflow (see
-`.github/workflows/publish.yml`). CI runs the full check suite on every push.
+```sh
+bun run typecheck
+bun run lint
+bun run test
+bun run smoke
+bun run build
+bun run --cwd packages/web build
+```
+
+Lyceum is in alpha. Storage layouts and APIs can change. The [publish workflow](.github/workflows/publish.yml) releases `@androff/tutor-ai` from tags matching `cli-v<semver>`.
+
+## License and credits
+
+Lyceum is [MIT licensed](LICENSE). The [tutor mascot](assets/README.md) adapts Pablo Stanley's [Open Peeps](https://www.openpeeps.com/) under CC0. The landing page uses [Inter](packages/web/fonts/Inter-LICENSE.txt) and [Lucide](https://lucide.dev/).

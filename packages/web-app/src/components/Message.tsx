@@ -1,3 +1,6 @@
+import { Play, Copy, Check } from "lucide-react";
+import { useState } from "react";
+import mascot from "../../../../assets/lyceum.svg";
 import Markdown from "./Markdown";
 
 export interface ChatMessage {
@@ -11,28 +14,27 @@ export interface ChatMessage {
 }
 
 interface MessageProps {
+  disabled: boolean;
   message: ChatMessage;
   onSpeak: (message: ChatMessage) => void;
   generatingId: number | null;
 }
 
-export default function Message({ message, onSpeak, generatingId }: MessageProps) {
+export default function Message({ message, onSpeak, generatingId, disabled }: MessageProps) {
   const isAssistant = message.role === "assistant";
   const showThinking = message.pending && !message.text && !message.error;
   const hasClips = Boolean(message.clips?.length);
   const generating = generatingId === message.id;
   const showVoice = isAssistant && Boolean(message.text) && (!message.pending || hasClips);
-  const voiceLabel = generating
-    ? hasClips
-      ? "… speaking"
-      : "… generating"
-    : hasClips
-      ? "▶ replay voice"
-      : "▶ speak reply";
+  const [copied, setCopied] = useState(false);
+  const voiceLabel = generating ? "Generating…" : hasClips ? "Replay" : "Speak reply";
 
   return (
     <article className={`msg ${isAssistant ? "msg-assistant" : "msg-user"}`}>
-      <div className="msg-role">{isAssistant ? "tutor" : "you"}</div>
+      <div className="msg-role">
+        {isAssistant && <img src={mascot} width={32} height={32} alt="" />}
+        {isAssistant ? "Lyceum" : "You"}
+      </div>
       {showThinking ? (
         <div className="thinking" aria-label="tutor is thinking">
           <span>thinking</span>
@@ -61,10 +63,26 @@ export default function Message({ message, onSpeak, generatingId }: MessageProps
             type="button"
             className="ghost"
             onClick={() => onSpeak(message)}
-            disabled={message.pending || generatingId !== null}
+            disabled={disabled || message.pending || generatingId !== null}
             title={hasClips ? "Replay the saved voice clip" : "Speak this reply with Sarvam TTS"}
           >
+            <Play />
             {voiceLabel}
+          </button>
+          <button
+            aria-label="Copy reply"
+            title="Copy reply"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(message.text);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              } catch {
+                setCopied(false);
+              }
+            }}
+          >
+            {copied ? <Check /> : <Copy />}
           </button>
         </div>
       ) : null}

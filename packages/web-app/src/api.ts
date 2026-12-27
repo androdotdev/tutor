@@ -1,3 +1,4 @@
+import type { Language } from "../../shared/src/languages";
 export interface ModuleInfo {
   id: string;
   title: string;
@@ -45,8 +46,8 @@ export async function fetchHistory(id: string): Promise<HistoryTurn[]> {
   return (await r.json()) as HistoryTurn[];
 }
 
-export async function transcribeClip(blob: Blob): Promise<string> {
-  const r = await fetch("/api/stt", {
+export async function transcribeClip(blob: Blob, language?: Language): Promise<string> {
+  const r = await fetch(language ? `/api/stt?language=${language}` : "/api/stt", {
     method: "POST",
     headers: { "content-type": blob.type || "audio/webm" },
     body: blob,
@@ -93,6 +94,7 @@ export interface ChatRequest {
   text: string;
   say: boolean;
   languageCode?: string;
+  language?: Language;
 }
 
 export async function streamChat(
@@ -114,6 +116,7 @@ export interface SpeakRequest {
   id: string;
   text: string;
   languageCode?: string;
+  language?: Language;
 }
 
 /** Synthesize speech on demand (for history messages or replaying without an existing clip). */

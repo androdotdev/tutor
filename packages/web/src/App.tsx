@@ -1,6 +1,6 @@
 import Nav from "./components/Nav";
 import Hero from "./components/Hero";
-import Terminal from "./components/Terminal";
+import Exercise from "./components/Exercise";
 import Features from "./components/Features";
 import Start from "./components/Start";
 import Cli from "./components/Cli";
@@ -9,10 +9,13 @@ import Footer from "./components/Footer";
 export default function App() {
   return (
     <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <Nav />
-      <main>
+      <main id="main">
         <Hero />
-        <Terminal />
+        <Exercise />
         <Features />
         <Start />
         <Cli />

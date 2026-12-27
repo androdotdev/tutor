@@ -1,140 +1,217 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type RefObject, type Dispatch, type SetStateAction } from "react";
+import { ArrowUp, Brain, FlaskConical, Lightbulb, Mic, Square } from "lucide-react";
 import { transcribeClip } from "../api";
+import type { Language } from "../../../shared/src/languages";
 
-interface ComposerProps {
+interface Props {
   busy: boolean;
   moduleReady: boolean;
   onSend: (text: string) => void;
   onError: (message: string) => void;
+  language?: Language;
+  text: string;
+  setText: Dispatch<SetStateAction<string>>;
+  editor: RefObject<HTMLTextAreaElement>;
+  insert: (text: string) => void;
+  onCapture: (active: boolean) => void;
+  stopAudio: () => void;
 }
 
-export default function Composer({ busy, moduleReady, onSend, onError }: ComposerProps) {
-  const [text, setText] = useState("");
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const mountedRef = useRef(true);
-
+function cleanup(rec: MediaRecorder) {
+  rec.stream.getTracks().forEach((t) => t.stop());
+}
+export default function Composer({
+  busy,
+  moduleReady,
+  onSend,
+  onError,
+  language,
+  text,
+  setText,
+  editor,
+  insert,
+  onCapture,
+  stopAudio,
+}: Props) {
+  const [status, setStatus] = useState<"idle" | "requesting" | "recording" | "transcribing">("idle");
+  const [seconds, setSeconds] = useState(0);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const mounted = useRef(true);
+  const active = status !== "idle";
+  const recording = status === "recording";
+  const canSend = moduleReady && !busy && !active && !!text.trim();
   useEffect(() => {
-    mountedRef.current = true;
+    mounted.current = true;
     return () => {
-      mountedRef.current = false;
-      const rec = recorderRef.current;
-      if (rec && rec.state === "recording") {
+      mounted.current = false;
+      const rec = recorder.current;
+      if (rec) {
         rec.onstop = null;
-        rec.stop();
+        if (rec.state === "recording") rec.stop();
+        cleanup(rec);
       }
     };
   }, []);
-
-  function resize() {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }
-
-  function submit(e?: FormEvent) {
-    e?.preventDefault();
-    const trimmed = text.trim();
-    if (!trimmed || busy || !moduleReady) return;
-    setText("");
-    onSend(trimmed);
-    requestAnimationFrame(resize);
-  }
-
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      submit();
+  useEffect(() => {
+    if (!recording) return;
+    const start = Date.now();
+    const tick = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 500);
+    const limit = setTimeout(() => {
+      if (recorder.current?.state === "recording") recorder.current.stop();
+    }, 29000);
+    return () => {
+      clearInterval(tick);
+      clearTimeout(limit);
+    };
+  }, [recording]);
+  useEffect(() => {
+    const el = editor.current;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 146) + "px";
     }
+  }, [text, editor]);
+  function reset() {
+    recorder.current = null;
+    setStatus("idle");
+    onCapture(false);
   }
-
-  async function toggleMic() {
-    const active = recorderRef.current;
-    if (active && active.state === "recording") {
-      active.stop();
+  async function mic() {
+    if (recording) {
+      if (recorder.current?.state === "recording") recorder.current.stop();
       return;
     }
-    if (recording || transcribing) return;
+    if (active || busy || !moduleReady) return;
+    onError("");
+    stopAudio();
+    onCapture(true);
+    setStatus("requesting");
+    let stream: MediaStream | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const parts: Blob[] = [];
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mounted.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const rec = new MediaRecorder(stream);
-      recorderRef.current = rec;
+      recorder.current = rec;
+      const parts: Blob[] = [];
       rec.ondataavailable = (e) => {
         if (e.data.size) parts.push(e.data);
       };
+      rec.onerror = () => {
+        rec.onstop = null;
+        cleanup(rec);
+        onError("Recording failed. Check your microphone and try again.");
+        reset();
+      };
       rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        if (recorderRef.current === rec) recorderRef.current = null;
-        if (!mountedRef.current) return;
-        setRecording(false);
-        const blob = new Blob(parts, { type: rec.mimeType || "audio/webm" });
-        if (!blob.size) return;
-        setTranscribing(true);
+        cleanup(rec);
+        if (!mounted.current) return;
+        setStatus("transcribing");
         try {
-          const transcript = await transcribeClip(blob);
-          if (!mountedRef.current) return;
-          const clean = transcript.trim();
-          if (clean) {
-            setText((prev) => (prev.trim() ? `${prev.trim()} ${clean}` : clean));
-            requestAnimationFrame(() => {
-              resize();
-              textareaRef.current?.focus();
-            });
+          const blob = new Blob(parts, { type: rec.mimeType || "audio/webm" });
+          const result = blob.size ? (await transcribeClip(blob, language)).trim() : "";
+          if (!mounted.current) return;
+          if (!result) {
+            onError("No speech detected. Try again.");
+            return;
           }
+          setText((prev) => (prev.trim() ? prev.trim() + " " + result : result));
+          editor.current?.focus();
         } catch (err) {
-          if (mountedRef.current) onError(`transcription failed: ${(err as Error).message}`);
+          if (mounted.current) onError("Transcription failed: " + (err as Error).message);
         } finally {
-          if (mountedRef.current) setTranscribing(false);
+          if (mounted.current) reset();
         }
       };
+      setSeconds(0);
       rec.start();
-      setRecording(true);
-      window.setTimeout(() => {
-        if (rec.state === "recording") rec.stop();
-      }, 29_000);
+      setStatus("recording");
     } catch (err) {
-      onError(`microphone unavailable: ${(err as Error).message}`);
+      stream?.getTracks().forEach((t) => t.stop());
+      if (mounted.current) {
+        reset();
+        onError("Microphone unavailable: " + (err as Error).message);
+      }
     }
   }
-
-  const micLabel = recording ? "■ stop" : transcribing ? "…" : "mic";
-
   return (
-    <form className="composer" onSubmit={submit}>
-      <textarea
-        ref={textareaRef}
-        className="composer-input"
-        value={text}
-        rows={1}
-        placeholder="what did you try?"
-        autoComplete="off"
-        aria-label="Message the tutor"
-        onChange={(e) => {
-          setText(e.target.value);
-          resize();
+    <footer>
+      <form
+        className={recording ? "composer recording" : "composer"}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSend) {
+            setText("");
+            onSend(text.trim());
+          }
         }}
-        onKeyDown={onKeyDown}
-      />
-      <button
-        type="button"
-        className={recording ? "composer-btn recording" : "composer-btn"}
-        onClick={toggleMic}
-        disabled={busy || transcribing || !moduleReady}
-        title="Record a question (Sarvam STT)"
       >
-        {micLabel}
-      </button>
-      <button
-        type="submit"
-        className="composer-btn primary"
-        disabled={busy || !text.trim() || !moduleReady}
-      >
-        {busy ? "…" : "send"}
-      </button>
-    </form>
+        <div className="suggestions">
+          <button type="button" disabled={active} onClick={() => insert("Can I have one hint?")}>
+            <Lightbulb />
+            Give me a hint
+          </button>
+          <button type="button" disabled={active} onClick={() => insert("My prediction is ")}>
+            <Brain />
+            Let me predict
+          </button>
+          <button
+            type="button"
+            disabled={active}
+            onClick={() => insert("Please run the tests and show me the output.")}
+          >
+            <FlaskConical />
+            Run tests
+          </button>
+        </div>
+        <textarea
+          ref={editor}
+          value={text}
+          rows={1}
+          placeholder="Explain what you tried…"
+          aria-label="Message the tutor"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (canSend) e.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        <div className="controls">
+          <button
+            type="button"
+            className="mic"
+            disabled={!recording && (busy || active || !moduleReady)}
+            onClick={mic}
+          >
+            {recording ? (
+              <>
+                <Square />
+                Stop
+              </>
+            ) : (
+              <>
+                <Mic />
+                {status === "requesting"
+                  ? "Allow microphone…"
+                  : status === "transcribing"
+                    ? "Transcribing…"
+                    : "Ask by voice"}
+              </>
+            )}
+          </button>
+          {recording ? (
+            <span role="timer">Recording · 0:{String(seconds).padStart(2, "0")} / 0:29</span>
+          ) : (
+            <button className="send" disabled={!canSend} aria-label="Send message">
+              <ArrowUp />
+            </button>
+          )}
+        </div>
+      </form>
+    </footer>
   );
 }

@@ -2,7 +2,7 @@ import { Agent } from "@earendil-works/pi-agent-core";
 import type { Message } from "@earendil-works/pi-ai";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { isSpoiler, type ModuleDesc } from "@tutor/shared";
+import { isSpoiler, languages, type Language, type ModuleDesc } from "@tutor/shared";
 import { buildModel, buildStreamFn, type ProviderSelection } from "@tutor/llms";
 import { buildTools } from "@tutor/core";
 import { attachPiBridge, lastAssistantText, type TutorRuntimeEvent } from "./pi-events";
@@ -102,7 +102,7 @@ export interface TutorSession {
   /** Turns loaded from (and appended to) the history file at session start. */
   historyTurns: readonly HistoryTurn[];
   /** Send the student's turn, await the assistant's final text. */
-  ask(input: string): Promise<string>;
+  ask(input: string, language?: Language): Promise<string>;
   /** Cancel any in-flight run. */
   abort(reason?: unknown): void;
   /** Subscribe to runtime events (assistant-text-delta, tool-finished, ...). */
@@ -174,10 +174,14 @@ export function createTutorSession(opts: TutorSessionOptions): TutorSession {
 
   return {
     historyTurns: turns,
-    async ask(input: string): Promise<string> {
+    async ask(input: string, language?: Language): Promise<string> {
       let outputText: string;
       try {
-        await agent.prompt(input);
+        // Apply only to the model request. Persist the learner's original words.
+        const prompt = language
+          ? `Reply in ${languages[language].reply}. Keep code, identifiers and test output verbatim.\n\n${input}`
+          : input;
+        await agent.prompt(prompt);
         if (bridge.capped()) {
           // The cap aborted the loop after the last completed turn; the
           // answer streamed before the abort is the deliverable.

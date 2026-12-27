@@ -1,15 +1,29 @@
+import { ArrowUpRight } from "lucide-react";
+import mascot from "../../../../assets/lyceum.svg";
+
+export const repo = "https://github.com/androdotdev/tutor";
+
+export function Brand() {
+  return (
+    <a className="brand" href="#top">
+      <img src={mascot} width="46" height="46" alt="" />
+      lyceum
+    </a>
+  );
+}
+
 export default function Nav() {
   return (
-    <header className="nav">
-      <div className="wrap nav-inner">
-        <span className="brand">╭─ <strong>lyceum</strong> <span className="brand-sub">socratic tutor</span></span>
-        <nav>
-          <a href="#how">how it works</a>
-          <a href="#start">quick start</a>
-          <a href="#cli">cli</a>
-          <a href="https://github.com/androdotdev/tutor" rel="noopener">github</a>
-        </nav>
-      </div>
+    <header id="top" className="wrap">
+      <Brand />
+      <nav aria-label="Main">
+        <a href="#lesson">Try a lesson</a>
+        <a href="#how">How it works</a>
+        <a href="#start">Quickstart</a>
+        <a href={repo}>
+          GitHub <ArrowUpRight />
+        </a>
+      </nav>
     </header>
   );
 }

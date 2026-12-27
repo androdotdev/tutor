@@ -1,21 +1,45 @@
+import { Plus } from "lucide-react";
+import { repo } from "./Nav";
+
 export default function Cli() {
   return (
-    <section className="cli" id="cli">
-      <div className="wrap">
-        <h2>Inside the TUI</h2>
-        <p className="cli-sub">Everything is a command. The transcript lives in terminal scrollback — tmux scroll is the only scroll.</p>
-        <table>
-          <thead>
-            <tr><th>command</th><th>does</th></tr>
-          </thead>
-          <tbody>
-            <tr><td><code>/new &lt;course name&gt;</code></td><td>build a course right here — clarify, research, plan, author (Esc interrupts, re-run resumes)</td></tr>
-            <tr><td><code>/tree</code></td><td>rewind a session to any earlier turn — the coach forgets what came after</td></tr>
-            <tr><td><code>/list</code></td><td>browse the modules in the current course</td></tr>
-            <tr><td><code>/provider</code></td><td>show the resolved LLM provider (never the key)</td></tr>
-            <tr><td><code>lyceum [module]</code></td><td>open the TUI home, or jump straight into a module session</td></tr>
-          </tbody>
-        </table>
+    <section id="cli" className="wrap block split">
+      <h2>Good to know</h2>
+      <div>
+        <details>
+          <summary>
+            Can I stay in the terminal?
+            <Plus />
+          </summary>
+          <p>
+            Yes. Type <code>/list</code> to find a module ID. From your shell,
+            run <code>lyceum &lt;module&gt;</code> with that ID. Use{" "}
+            <code>/resume</code> on the home screen to build the next module.
+          </p>
+        </details>
+        <details>
+          <summary>
+            How do I enable voice?
+            <Plus />
+          </summary>
+          <p>
+            Set <code>SARVAM_API_KEY</code> before launching Lyceum. Use the mic
+            and Speak replies in the browser, or run <code>lyceum --voice</code>{" "}
+            and press Ctrl+R to start and stop recording.
+          </p>
+        </details>
+        <details>
+          <summary>
+            Where does my work go?
+            <Plus />
+          </summary>
+          <p>
+            Exercises and session history live in your course folder. Chat
+            context goes to your chosen model provider. Voice features send
+            audio or reply text to Sarvam. See the{" "}
+            <a href={repo + "/blob/main/README.md"}>README</a> for details.
+          </p>
+        </details>
       </div>
     </section>
   );

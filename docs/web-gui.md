@@ -122,9 +122,9 @@ The inline prototype's endpoints are now a small, typed surface in
 | `GET /api/modules` | list `{ id, title }` |
 | `GET /api/modules/:id/notes` | module README (spoiler-checked) for notes panel |
 | `GET /api/modules/:id/history` | saved transcript turns for the module |
-| `POST /api/chat` | send `{ id, text, say, languageCode? }`; NDJSON stream |
+| `POST /api/chat` | send `{ id, text, say, language?, languageCode? }`; NDJSON stream |
 | `GET /api/audio/:moduleId/:file` | serve saved TTS clips |
-| `POST /api/stt` | transcribe uploaded audio |
+| `POST /api/stt?language=Hinglish` | transcribe uploaded audio |
 | `POST /api/build` (later) | clarify/research/plan/author/resume from the browser |
 
 ### Chat event stream
@@ -165,17 +165,11 @@ auto-plays when `say` was requested, and keeps clips for replay.
 - Sentence chunking starts TTS during streaming.
 - Clips save to `session/audio/<module-id>/<timestamp-seq>.<ext>`.
 
-### Planned: explain topics / notes aloud in a language
+### Language and playback
 
-- Module README = written notes; add a notes panel (rendered markdown) in the
-  web UI.
-- Add per-session language selector (e.g. `en-IN`, `hi-IN`, etc.) that:
-  1. tells the tutor to explain in that language, and
-  2. passes the matching `languageCode` to Sarvam TTS.
-- Add "listen to notes" / "explain topic" action that either reads cleaned
-  module notes or generates a short spoken summary from the notes in the
-  selected language, caching the audio under `session/audio/`.
-- Keep hard-coded config/env defaults (`SARVAM_TTS_LANGUAGE`) as fallback.
+The browser remembers the selected language. The optional `language` field on chat and speech requests and the STT query parameter accept Hinglish, Hindi and English. Default omits the preference. Explicit choices override configured speech language and transcription mode for that request. Hinglish uses `hi-IN` with `codemix`. Hindi and English use `transcribe` with `hi-IN` and `en-IN` respectively.
+
+The tutor receives a language preference alongside the question. History stores the original question. The selector leaves notes, code and prior messages in place. Changing language clears in-memory playback clips. Speaking an existing message synthesizes its original text without translating it.
 
 ## UX requirements (target app)
 
@@ -188,8 +182,7 @@ auto-plays when `say` was requested, and keeps clips for replay.
   saved-clip replay, mic-to-text.
 - **Notes:** module README visible as notes; audio/explain controls later.
 - **Errors:** show voice errors as a small note without breaking the text chat.
-- **Visual style:** reuse the landing page's terminal-inspired palette and
-  monospace accents rather than a generic chat UI.
+- **Visual style:** warm Paper surfaces, Inter, teal controls and the Lyceum mascot.
 
 ## Phases
 
@@ -199,7 +192,7 @@ auto-plays when `say` was requested, and keeps clips for replay.
    notes panel, repository-stored history restore, streaming chat, safe
    markdown (including tables), thinking state, queued/replayable audio, and
    mic STT. Started via `lyceum web`.
-3. **Voice polish**: per-session language selector, notes explain/listen,
+3. **Voice polish**: language selector shipped. Remaining work includes notes explain/listen,
    latency improvements, clip history/indexing.
 4. **Course builder in web**: clarify/research/plan/author/resume UI on top of
    `BuildRunner`/`buildCourse` checkpoints.

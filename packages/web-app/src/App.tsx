@@ -1,32 +1,15 @@
+import mascot from "../../../assets/lyceum.svg";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  fetchHistory,
-  fetchModules,
-  fetchNotes,
-  streamChat,
-  streamSpeak,
-  type ModuleInfo,
-} from "./api";
+import { fetchHistory, fetchModules, fetchNotes, streamChat, streamSpeak, type ModuleInfo } from "./api";
+import ModulePicker from "./components/ModulePicker";
 import Composer from "./components/Composer";
 import Message, { type ChatMessage } from "./components/Message";
 import NotesPanel from "./components/NotesPanel";
 import { useClipsPlayer } from "./useClipsPlayer";
 
-function readStored(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeStored(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* private mode / storage disabled */
-  }
-}
+import { readStored, writeStored, useWorkspace } from "./workspace";
+import { languages, isLanguage } from "../../shared/src/languages";
+import { ChevronDown, Languages, MessageSquare, Square, X } from "lucide-react";
 
 export default function App() {
   const [modules, setModules] = useState<ModuleInfo[]>([]);
@@ -43,8 +26,19 @@ export default function App() {
   const sendSeq = useRef(0);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
-  const { enqueue, stop, play } = useClipsPlayer();
+  const { enqueue, stop, play, playing } = useClipsPlayer();
 
+  const [locale, setLocale] = useState(() => readStored("lyceum.language") ?? "Hinglish");
+  const language = isLanguage(locale) ? locale : undefined;
+  const [capturing, setCapturing] = useState(false);
+  const { view, select, width, tabs, divider } = useWorkspace(capturing);
+  const [draft, setDraft] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  function insert(text: string) {
+    if (view === "Notes") select("Tutor");
+    setDraft((prev) => (prev ? prev + "\n" + text : text));
+    requestAnimationFrame(() => editor.current?.focus());
+  }
   const patchMessage = useCallback((id: number, updater: (message: ChatMessage) => ChatMessage) => {
     setMessages((prev) => prev.map((m) => (m.id === id ? updater(m) : m)));
   }, []);
@@ -75,6 +69,7 @@ export default function App() {
     if (!moduleId) return;
     writeStored("lyceum.module", moduleId);
     let cancelled = false;
+    setDraft("");
     setNotes("");
     setNotesLoading(true);
     setMessages([]);
@@ -113,10 +108,11 @@ export default function App() {
         return;
       }
       setGeneratingId(message.id);
+      patchMessage(message.id, (m) => ({ ...m, voiceError: undefined }));
       setBanner("");
       const playToken = stop();
       try {
-        await streamSpeak({ id: moduleId, text: message.text }, (event) => {
+        await streamSpeak({ id: moduleId, text: message.text, language }, (event) => {
           if (event.type === "audio") {
             patchMessage(message.id, (m) => ({
               ...m,
@@ -138,14 +134,14 @@ export default function App() {
         setGeneratingId((current) => (current === message.id ? null : current));
       }
     },
-    [moduleId, play, stop, enqueue, patchMessage],
+    [moduleId, play, stop, enqueue, patchMessage, language],
   );
 
   useEffect(() => {
     const el = transcriptRef.current;
     if (!el || !stickRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, view]);
 
   const send = useCallback(
     async (text: string) => {
@@ -167,7 +163,7 @@ export default function App() {
       ]);
 
       try {
-        await streamChat({ id: activeModule, text, say: wantVoice }, (event) => {
+        await streamChat({ id: activeModule, text, say: wantVoice, language }, (event) => {
           if (event.type === "text") {
             patchMessage(assistantId, (m) => ({ ...m, text: m.text + event.text, pending: false }));
           } else if (event.type === "audio") {
@@ -178,7 +174,7 @@ export default function App() {
           } else if (event.type === "error") {
             patchMessage(assistantId, (m) => ({ ...m, error: event.message, pending: false }));
           } else if (event.type === "done") {
-            if (sendSeq.current === mySend) setBusy(false);
+            patchMessage(assistantId, (m) => ({ ...m, pending: false }));
           }
         });
         patchMessage(assistantId, (m) => (m.pending ? { ...m, pending: false } : m));
@@ -188,51 +184,90 @@ export default function App() {
         if (sendSeq.current === mySend) setBusy(false);
       }
     },
-    [moduleId, busy, say, stop, enqueue, patchMessage],
+    [moduleId, busy, say, stop, enqueue, patchMessage, language],
+  );
+
+  const stopControl = playing && (
+    <button className="stop-audio" onClick={stop} aria-label="Stop audio" title="Stop audio">
+      <Square fill="currentColor" />
+      <span>Stop audio</span>
+    </button>
   );
 
   const activeTitle = modules.find((m) => m.id === moduleId)?.title ?? "";
 
   return (
     <div className="app">
-      <header className="topbar">
+      <header>
         <div className="brand">
-          <span className="brand-mark">╭─</span> <strong>lyceum</strong>
-          <span className="brand-sub">local</span>
+          <img src={mascot} width={42} height={42} alt="" />
+          <strong>lyceum</strong>
         </div>
-        <label className="module-pick">
-          <span className="pick-label">module</span>
-          <select
-            value={moduleId}
-            onChange={(e) => setModuleId(e.target.value)}
-            disabled={busy || modules.length <= 1}
-            aria-label="Module"
-          >
-            {modules.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.id} · {m.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="say-toggle">
-          <input type="checkbox" checked={say} onChange={(e) => setSay(e.target.checked)} />
-          speak replies
-        </label>
+        <ModulePicker modules={modules} current={moduleId} disabled={busy || capturing} onSelect={setModuleId} />
+        {tabs}
       </header>
-
-      {banner ? (
+      {banner && (
         <div className="banner" role="alert">
-          <span>{banner}</span>
-          <button type="button" className="banner-x" onClick={() => setBanner("")}>
-            dismiss
+          {banner}
+          <button aria-label="Dismiss" onClick={() => setBanner("")}>
+            <X />
           </button>
         </div>
-      ) : null}
-
-      <div className="layout">
-        <NotesPanel title={activeTitle} markdown={notes} loading={notesLoading} />
+      )}
+      <div
+        className="layout"
+        data-view={view}
+        style={view === "Split" ? { gridTemplateColumns: width + "% 12px minmax(0,1fr)" } : undefined}
+      >
+        <NotesPanel
+          key={moduleId}
+          title={activeTitle}
+          markdown={notes}
+          loading={notesLoading}
+          onQuote={insert}
+          playback={view === "Notes" && stopControl}
+        />
+        {view === "Split" && divider}
         <main className="chat">
+          <div className="panel-head">
+            <b>
+              <MessageSquare />
+              Tutor
+            </b>
+            {view !== "Notes" && stopControl}
+            <label className="pick language">
+              <Languages />
+              <select
+                value={language ?? "Default"}
+                aria-label="Tutor and voice language"
+                disabled={busy || capturing || generatingId !== null}
+                onChange={(e) => {
+                  stop();
+                  setLocale(e.target.value);
+                  writeStored("lyceum.language", e.target.value);
+                  setMessages((prev) => prev.map((m) => ({ ...m, clips: [], voiceError: undefined })));
+                }}
+              >
+                {Object.keys(languages).map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+                <option value="Default">Default</option>
+              </select>
+              <ChevronDown />
+            </label>
+            <label className="say">
+              Speak replies
+              <input
+                type="checkbox"
+                role="switch"
+                checked={say}
+                onChange={(e) => {
+                  setSay(e.target.checked);
+                  if (!e.target.checked) stop();
+                }}
+              />
+            </label>
+          </div>
           <div
             className="transcript"
             ref={transcriptRef}
@@ -242,27 +277,41 @@ export default function App() {
               stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
             }}
           >
-            {messages.length === 0 && !notesLoading ? (
-              <p className="empty dim">
-                {modules.length
-                  ? "Read the notes, or tell the tutor what you tried."
-                  : "No modules found in this course."}
-              </p>
-            ) : null}
-            {messages.map((message) => (
-              <Message
-                key={message.id}
-                message={message}
-                onSpeak={speakMessage}
-                generatingId={generatingId}
-              />
-            ))}
+            <div className="thread">
+              {!messages.length && (
+                <div className="welcome">
+                  <img width={72} height={72} src={mascot} alt="" />
+                  <h2>{notesLoading ? "Opening your lesson…" : activeTitle || "No modules found"}</h2>
+                  {moduleId && !notesLoading && (
+                    <p>What have you tried so far? Type your prediction or ask by voice.</p>
+                  )}
+                </div>
+              )}
+              {messages.map((message) => (
+                <Message
+                  key={message.id}
+                  message={message}
+                  onSpeak={speakMessage}
+                  generatingId={generatingId}
+                  disabled={busy || capturing}
+                />
+              ))}
+            </div>
           </div>
+
           <Composer
+            key={moduleId}
             busy={busy}
-            moduleReady={Boolean(moduleId)}
+            moduleReady={!!moduleId && !notesLoading}
             onSend={send}
             onError={setBanner}
+            language={language}
+            text={draft}
+            setText={setDraft}
+            editor={editor}
+            insert={insert}
+            onCapture={setCapturing}
+            stopAudio={stop}
           />
         </main>
       </div>
