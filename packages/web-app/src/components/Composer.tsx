@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type RefObject, type Dispatch, type SetStateAction } from "react";
 import { ArrowUp, Brain, FlaskConical, Lightbulb, Mic, Square } from "lucide-react";
-import { transcribeClip } from "../api";
+import { transcribeClip, type TranscriptionMeta } from "../api";
 import type { Language } from "../../../shared/src/languages";
 
 interface Props {
   busy: boolean;
   moduleReady: boolean;
+  moduleId?: string;
   onSend: (text: string) => void;
   onError: (message: string) => void;
   language?: Language;
@@ -23,6 +24,7 @@ function cleanup(rec: MediaRecorder) {
 export default function Composer({
   busy,
   moduleReady,
+  moduleId,
   onSend,
   onError,
   language,
@@ -35,6 +37,7 @@ export default function Composer({
 }: Props) {
   const [status, setStatus] = useState<"idle" | "requesting" | "recording" | "transcribing">("idle");
   const [seconds, setSeconds] = useState(0);
+  const [sttMeta, setSttMeta] = useState<TranscriptionMeta | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const mounted = useRef(true);
   const active = status !== "idle";
@@ -83,6 +86,7 @@ export default function Composer({
     }
     if (active || busy || !moduleReady) return;
     onError("");
+    setSttMeta(null);
     stopAudio();
     onCapture(true);
     setStatus("requesting");
@@ -111,12 +115,14 @@ export default function Composer({
         setStatus("transcribing");
         try {
           const blob = new Blob(parts, { type: rec.mimeType || "audio/webm" });
-          const result = blob.size ? (await transcribeClip(blob, language)).trim() : "";
+          const meta = blob.size ? await transcribeClip(blob, language, moduleId) : null;
+          const result = meta?.transcript.trim() ?? "";
           if (!mounted.current) return;
           if (!result) {
             onError("No speech detected. Try again.");
             return;
           }
+          setSttMeta(meta);
           setText((prev) => (prev.trim() ? prev.trim() + " " + result : result));
           editor.current?.focus();
         } catch (err) {
@@ -143,6 +149,7 @@ export default function Composer({
         onSubmit={(e) => {
           e.preventDefault();
           if (canSend) {
+            setSttMeta(null);
             setText("");
             onSend(text.trim());
           }
@@ -206,9 +213,26 @@ export default function Composer({
           {recording ? (
             <span role="timer">Recording · 0:{String(seconds).padStart(2, "0")} / 0:29</span>
           ) : (
-            <button className="send" disabled={!canSend} aria-label="Send message">
-              <ArrowUp />
-            </button>
+            <>
+              {sttMeta && (sttMeta.languageCode || sttMeta.keytermsCount) && (
+                <span className="stt-meta" aria-live="polite">
+                  {[
+                    "Saaras",
+                    sttMeta.languageCode
+                      ? sttMeta.languageProbability !== undefined
+                        ? `${sttMeta.languageCode} (${Math.round(sttMeta.languageProbability * 100)}%)`
+                        : sttMeta.languageCode
+                      : null,
+                    sttMeta.keytermsCount ? `${sttMeta.keytermsCount} keyterms` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              )}
+              <button className="send" disabled={!canSend} aria-label="Send message">
+                <ArrowUp />
+              </button>
+            </>
           )}
         </div>
       </form>

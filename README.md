@@ -10,9 +10,9 @@
 
 ## Demo
 
-[![Lyceum launch demo](assets/lyceum-launch-poster.jpg)](./lyceum-launch.mp4)
+[![Lyceum launch demo](assets/lyceum-demo.gif)](./lyceum-launch.mp4)
 
-_Click the image to watch/download the launch video._
+_Animated preview — click to watch/download the full 32s launch video with Sarvam voice audio._
 
 ## What a lesson feels like
 
@@ -28,7 +28,7 @@ The [tutoring policy](AGENTS.md) calls for one hint at a time and leaves edits t
 
 ## Quickstart
 
-Install [Bun](https://bun.sh/) 1.3.14 or newer. You'll also need a chat provider with a model that supports tool calls. Voice is optional.
+Install [Bun](https://bun.sh/) 1.3.14 or newer. You'll need a chat provider with a model that supports tool calls and a `SARVAM_API_KEY` for voice (text-only mode also works without it).
 
 ### 1. Start in an empty directory
 
@@ -68,9 +68,18 @@ Drag the divider between **Notes** and **Tutor**. Focus the divider and use the 
 
 Use the magnifier to find text in the lesson. Select a passage and choose **Quote selection in chat** to ask about it. Quick actions like **Run tests** put a request in your draft. Add your prediction and press Enter to send, or Shift+Enter for a new line.
 
-## Voice and Hinglish
+## Voice and Hinglish (Powered by Sarvam AI)
 
-Sarvam **Saaras** transcribes your speech. **Bulbul** reads tutor replies aloud. You can use a separate provider for the conversation.
+Lyceum is built voice-first for Indian developers. Sarvam **Saaras v4** transcribes code-mixed speech (biased with programming `keyterms` extracted automatically from the active lesson's README), and **Bulbul v3** speaks Socratic nudges aloud sentence-by-sentence — cleaning Markdown and chunking on Devanagari danda (`।`).
+
+```mermaid
+flowchart LR
+  Mic["Learner Voice\n(Hinglish / Tanglish / Indic)"] --> STT["Sarvam Saaras v4\ncodemix + module keyterms"]
+  STT --> Badge["Detected language &\nconfidence badge"]
+  STT --> Agent["Socratic Tutor Agent\n+ run_tests grader"]
+  Agent --> TTS["Sarvam Bulbul v3\nMarkdown-cleaned TTS"]
+  TTS --> Audio["Replayable audio\nsession/audio/"]
+```
 
 Set `SARVAM_API_KEY` in the environment of the process running Lyceum. Restart the web server if it was already running. For mixed Hindi and English input, try the code-mixed transcription mode.
 
@@ -79,7 +88,7 @@ export SARVAM_STT_MODE=codemix
 lyceum web
 ```
 
-- **Browser** — Choose **Hinglish**, **Hindi** or **English** beside **Speak replies**. This sets the language for new tutor replies, dictation and speech. Hinglish uses code-mixed transcription and a Hindi voice. Choose **Default** to use your saved or environment voice settings. Click **Ask by voice**, allow microphone access, then click **Stop** or wait for the 29-second limit. Review the transcript before sending. Enable **Speak replies** to hear the tutor. Replay a response from its message.
+- **Browser** — Choose **Hinglish**, **Hindi**, **English**, **Tanglish**, **Tamil**, **Telugu**, **Bengali**, **Marathi**, or **Kannada** beside **Speak replies**. This sets the language for dictation, tutor replies, and spoken playback. Choose **Default** to use your saved or environment voice settings. Click **Ask by voice**, allow microphone access, then click **Stop** or wait for the 29-second limit. Lyceum sends the module's inline code terms as Saaras `keyterms` and displays the detected language and confidence below the composer. Enable **Speak replies** to hear the tutor and replay any saved clip later.
 - **Terminal** — Run `lyceum --voice` and pick a module. Press Ctrl+R or use `/mic` to start and stop recording. The terminal sends the transcript when recording stops.
 - **Check voice separately** — Try `lyceum listen --seconds 5`, `lyceum transcribe question.wav`, or `lyceum speak "What did you try?"`. Terminal capture and playback use local audio utilities.
 

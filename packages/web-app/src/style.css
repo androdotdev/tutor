@@ -812,3 +812,15 @@ textarea::placeholder {
 .md h1:first-child {
   margin-top: 0;
 }
+
+.stt-meta {
+  margin-right: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: #10564e;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

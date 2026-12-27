@@ -104,6 +104,46 @@ export function audioExt(mimeType: string): string {
   return "wav";
 }
 
+/**
+ * Extract domain terms (inline code spans and short identifiers) from a
+ * module's README to bias Sarvam Saaras v4 recognition toward code vocabulary.
+ * Never reads spoiler/solution paths.
+ */
+export function extractKeyterms(module: ModuleDesc, courseRoot: string, limit = 20): string[] {
+  const terms: string[] = [];
+  const seen = new Set<string>();
+  const add = (raw: string) => {
+    const clean = raw.trim().replace(/[.,;:!?'"()]+$/g, "").replace(/\(\)$/, "").trim();
+    if (clean.length < 2 || clean.length > 32) return;
+    if (/^\d+$/.test(clean) || /\s{2,}/.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    terms.push(clean);
+  };
+
+  if (module.readme && !isSpoiler(courseRoot, module.readme)) {
+    try {
+      const markdown = readFileSync(module.readme, "utf8");
+      const withoutFences = markdown.replace(/(?:```|~~~)[\s\S]*?(?:```|~~~)/g, " ");
+      for (const match of withoutFences.matchAll(/`([^`\n]+)`/g)) {
+        const token = match[1].trim();
+        // Skip multi-word commands/sentences longer than a short term.
+        if (token.split(/\s+/).length <= 2) add(token);
+        if (terms.length >= limit) return terms;
+      }
+    } catch {
+      /* unreadable readme; fall back to title terms */
+    }
+  }
+
+  for (const word of module.title.split(/[^A-Za-z0-9_./-]+/)) {
+    if (word.length >= 3) add(word);
+    if (terms.length >= limit) break;
+  }
+  return terms;
+}
+
 /** Take one complete sentence / paragraph from a streaming reply, keeping code fences intact. */
 export function nextSpeechChunk(buffer: string, flush: boolean): { chunk: string; rest: string } {
   if (!buffer) return { chunk: "", rest: "" };
@@ -253,16 +293,26 @@ export function createWebFetchHandler(options: WebAppOptions) {
       try {
         const language = url.searchParams.get("language");
         if (language !== null && !isLanguage(language)) return new Response("unknown language", { status: 400 });
+        const moduleId = url.searchParams.get("id");
+        const activeModule = moduleId ? findModule(moduleId) : undefined;
+        const keyterms = activeModule ? extractKeyterms(activeModule, courseRoot) : [];
         const audio = new Uint8Array(await req.arrayBuffer());
         if (!audio.length) return new Response("empty audio", { status: 400 });
         const contentType = (req.headers.get("content-type") ?? "audio/webm").split(";")[0]?.trim();
         const result = await transcribe(audio, {
           ...resolveTranscribeOptions(config),
           ...(language ? { mode: languages[language].mode, languageCode: languages[language].code } : {}),
+          ...(keyterms.length ? { keyterms } : {}),
           filename: "clip.webm",
           mimeType: contentType || "audio/webm",
         });
-        return new Response(result.transcript);
+        const headers = new Headers({ "content-type": "text/plain; charset=utf-8" });
+        if (result.languageCode) headers.set("x-sarvam-language", result.languageCode);
+        if (typeof result.languageProbability === "number") {
+          headers.set("x-sarvam-confidence", String(result.languageProbability));
+        }
+        if (keyterms.length) headers.set("x-sarvam-keyterms", String(keyterms.length));
+        return new Response(result.transcript, { headers });
       } catch (err) {
         return new Response((err as Error).message, { status: 502 });
       }

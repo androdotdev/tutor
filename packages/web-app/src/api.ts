@@ -46,14 +46,40 @@ export async function fetchHistory(id: string): Promise<HistoryTurn[]> {
   return (await r.json()) as HistoryTurn[];
 }
 
-export async function transcribeClip(blob: Blob, language?: Language): Promise<string> {
-  const r = await fetch(language ? `/api/stt?language=${language}` : "/api/stt", {
+export interface TranscriptionMeta {
+  transcript: string;
+  languageCode?: string;
+  languageProbability?: number;
+  keytermsCount?: number;
+}
+
+export async function transcribeClip(
+  blob: Blob,
+  language?: Language,
+  moduleId?: string,
+): Promise<TranscriptionMeta> {
+  const params = new URLSearchParams();
+  if (language) params.set("language", language);
+  if (moduleId) params.set("id", moduleId);
+  const query = params.toString();
+  const r = await fetch(query ? `/api/stt?${query}` : "/api/stt", {
     method: "POST",
     headers: { "content-type": blob.type || "audio/webm" },
     body: blob,
   });
   if (!r.ok) throw new Error(await errorText(r));
-  return await r.text();
+  const transcript = await r.text();
+  const languageCode = r.headers.get("x-sarvam-language") ?? undefined;
+  const rawConf = r.headers.get("x-sarvam-confidence");
+  const parsedConf = rawConf !== null ? Number(rawConf) : NaN;
+  const rawTerms = r.headers.get("x-sarvam-keyterms");
+  const parsedTerms = rawTerms !== null ? Number(rawTerms) : NaN;
+  return {
+    transcript,
+    languageCode,
+    languageProbability: Number.isFinite(parsedConf) ? parsedConf : undefined,
+    keytermsCount: Number.isFinite(parsedTerms) && parsedTerms > 0 ? parsedTerms : undefined,
+  };
 }
 
 /** Parse newline-delimited JSON from a streaming response body. */

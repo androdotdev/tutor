@@ -10,6 +10,7 @@ import type { UserConfig } from "../src/config";
 import {
   audioExt,
   createWebFetchHandler,
+  extractKeyterms,
   isAllowedRequest,
   nextSpeechChunk,
 } from "../src/web";
@@ -422,5 +423,43 @@ describe("web language picker", () => {
         body:JSON.stringify({id:"01",text:"hello",language:"unknown"})});
       expect(res.status).toBe(400);
     }
+  });
+
+  test("extracts module keyterms and returns Sarvam detection headers", async () => {
+    writeFileSync(
+      join(root, "modules", "01-demo", "README.md"),
+      "# Express App Setup\n\nUse `express()`, `app.post()`, and `res.json()` before `app.listen()`.\n",
+    );
+    const terms = extractKeyterms(modules[0], root);
+    expect(terms).toContain("express");
+    expect(terms).toContain("app.post");
+    expect(terms).toContain("res.json");
+    expect(terms).toContain("app.listen");
+
+    let seenKeyterms: string[] | undefined;
+    const handler = createWebFetchHandler({
+      courseRoot: root,
+      modules,
+      config,
+      provider,
+      transcribe: async (_, opts) => {
+        seenKeyterms = opts.keyterms;
+        return {
+          transcript: "Maine app.post lagaya",
+          languageCode: "hi-IN",
+          languageProbability: 0.94,
+        };
+      },
+    });
+    const res = await call(handler, "/api/stt?language=Hinglish&id=01", {
+      method: "POST",
+      body: "audio",
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("Maine app.post lagaya");
+    expect(seenKeyterms).toEqual(terms);
+    expect(res.headers.get("x-sarvam-language")).toBe("hi-IN");
+    expect(res.headers.get("x-sarvam-confidence")).toBe("0.94");
+    expect(res.headers.get("x-sarvam-keyterms")).toBe(String(terms.length));
   });
 });

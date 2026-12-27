@@ -8,6 +8,32 @@ export const languages = {
   },
   English: { code: "en-IN", mode: "transcribe", reply: "English" },
   Hindi: { code: "hi-IN", mode: "transcribe", reply: "Hindi" },
+  Tanglish: {
+    code: "ta-IN",
+    mode: "codemix",
+    reply: "Tanglish (natural Tamil mixed with English programming terms)",
+  },
+  Tamil: { code: "ta-IN", mode: "transcribe", reply: "Tamil" },
+  Telugu: {
+    code: "te-IN",
+    mode: "codemix",
+    reply: "natural Telugu mixed with English programming terms",
+  },
+  Bengali: {
+    code: "bn-IN",
+    mode: "codemix",
+    reply: "natural Bengali mixed with English programming terms",
+  },
+  Marathi: {
+    code: "mr-IN",
+    mode: "codemix",
+    reply: "natural Marathi mixed with English programming terms",
+  },
+  Kannada: {
+    code: "kn-IN",
+    mode: "codemix",
+    reply: "natural Kannada mixed with English programming terms",
+  },
 } as const;
 
 export type Language = keyof typeof languages;

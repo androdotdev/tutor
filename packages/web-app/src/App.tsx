@@ -303,6 +303,7 @@ export default function App() {
             key={moduleId}
             busy={busy}
             moduleReady={!!moduleId && !notesLoading}
+            moduleId={moduleId}
             onSend={send}
             onError={setBanner}
             language={language}
