@@ -12,9 +12,9 @@
 
 [**Start the interactive Express.js lesson**](https://sarvam-web.vercel.app/learn) in your browser without installing anything or signing up. Ask for a hint in Hinglish, edit the starter code, and run the tests. The demo includes one lesson with daily limits on chat and voice. [Run Lyceum locally](#quickstart) to create your own courses.
 
-[![Lyceum launch demo](assets/lyceum-demo.gif)](./lyceum-launch.mp4)
+[![Learn to code with a personal AI mentor. Watch a learner debug an Express route with Lyceum.](assets/lyceum-demo.gif)](./lyceum-launch.mp4)
 
-_Animated preview — click to watch/download the full 32s launch video with Sarvam voice audio._
+[Watch the 32-second showreel with sound](./lyceum-launch.mp4) · [View the poster](assets/lyceum-launch-poster.jpg)
 
 ## What a lesson feels like
 
