@@ -5,3 +5,5 @@ out
 next-env.d.ts
 *.tsbuildinfo
 /src/generated/
+/public/lyceum-launch.mp4
+/public/lyceum-launch-poster.jpg

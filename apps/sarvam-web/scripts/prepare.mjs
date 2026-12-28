@@ -20,3 +20,10 @@ if (!existsSync(resolve(root, "packages/shared/src/markdown.ts"))) {
   const lesson = {id,title,readme,exercise:read("exercise/index.js"),tests:read("tests/index.test.js")};
   writeFileSync(resolve(out,"demo-course.json"),JSON.stringify([lesson]));
 }
+
+// Reuse the release assets in local builds and Git-based Vercel deployments.
+for (const source of ["lyceum-launch.mp4", "assets/lyceum-launch-poster.jpg"]) {
+  const target = fileURLToPath(new URL("../public/" + basename(source), import.meta.url));
+  if (existsSync(resolve(root, source))) copyFileSync(resolve(root, source), target);
+  else if (!existsSync(target)) throw Error("Missing launch asset: " + source);
+}

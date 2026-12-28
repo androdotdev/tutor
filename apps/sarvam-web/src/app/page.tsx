@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, AudioLines, Braces, FlaskConical } from "lucide-react";
 import TutorModel from "../components/TutorModel";
+import Showreel from "../components/Showreel";
 import "./home.css";
 
 export default function Home(){
@@ -10,7 +11,8 @@ export default function Home(){
       <a href="https://github.com/androdotdev/tutor">GitHub <ArrowUpRight/></a>
       <Link href="/learn">Try demo <ArrowRight/></Link>
     </nav>
-    <section className="intro">
+    <Showreel/>
+    <section className="intro" id="lesson">
       <div>
         <p className="eyebrow"><AudioLines/> Interactive demo · Express.js</p>
         <h1>Learn to code<br/><em>out loud.</em></h1>

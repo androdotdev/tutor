@@ -35,3 +35,141 @@
 .home footer {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;}
 .home footer a {color:var(--accent);font-weight:650;gap:3px;}
 .home footer svg {width:15px;height:15px;}
+
+.home .showreel {
+  width: min(100%, max(560px, calc((100svh - 188px) * 16 / 9)));
+  margin: 20px auto 0;
+}
+.reel-stage {
+  aspect-ratio: 16/9;
+  overflow: clip;
+  perspective: 1600px;
+}
+.reel-sheet video {display:block;width:100%;height:100%;object-fit:contain;}
+.reel-sound, .reel-notch {display:none;}
+.reel-sheet {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #fcf6e7;
+  border-radius: 8px;
+  transform-origin: center top;
+  transform: translateY(calc(var(--fold) * 100%)) rotateX(calc(var(--fold) * -87deg));
+  opacity: clamp(0, calc(3 - var(--fold) * 3.2), 1);
+}
+.reel-stage video:fullscreen { transform:none; opacity:1; }
+.reel-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.reel-bar button {color:inherit;font-weight:inherit;margin-left:-8px;}
+.reel-bar svg {width:18px;height:18px;}
+.home #lesson {border-top:1px solid var(--line);}
+@media(max-width:520px){
+  .reel-bar,.reel-bar button {font-size:12px;gap:4px;}
+  .home .reel-bar a {gap:4px;}
+  .reel-bar svg {width:15px;height:15px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .reel-sheet {transform:none;opacity:1;}
+}
+
+.home { --fold: 0; }
+@media (min-width:761px) {
+  .home .showreel {margin:0;width:auto;}
+  .reel-bar {display:none;}
+  .reel-stage {
+    position:fixed;
+    inset:0;
+    z-index:10;
+    aspect-ratio:auto;
+    perspective:none;
+    pointer-events:none;
+  }
+  .reel-sheet {
+    position:absolute;
+    inset:0;
+    width:auto;
+    height:auto;
+    overflow:hidden;
+    border-radius:0;
+    transform:none;
+    opacity:1;
+    background:#fcf6e7;
+    pointer-events:auto;
+    transition:inset .72s cubic-bezier(.65,0,.16,1), border-radius .55s ease,
+      background-color .48s ease, box-shadow .48s ease;
+  }
+  .reel-sheet video {
+    position:absolute;
+    top:50%;
+    left:50%;
+    width:100vw;
+    height:100svh;
+    transform:translate(-50%,-50%);
+    transition:opacity .3s .32s,transform .68s cubic-bezier(.65,0,.16,1);
+  }
+  .reel-stage.is-folded {transform:translateY(var(--nav-offset, 0px));}
+  .reel-stage.is-folded .reel-sheet {
+    inset:24px calc(50% - 84px) calc(100% - 70px);
+    border-radius:100px;
+    background-color:#c0e6dc66;
+    backdrop-filter:blur(20px) saturate(170%);
+    box-shadow:inset 0 2px 2px #fff, inset 0 -2px 4px #12534521,
+      inset 2px 0 4px #ffffffaa,0 0 0 1px #23534722,0 6px 18px #123e3614;
+    pointer-events:none;
+  }
+  .reel-stage.is-folded video {
+    transform:translate(-50%,-50%) scale(.58);
+    opacity:0;
+    transition:opacity .28s .08s,transform .68s cubic-bezier(.65,0,.16,1);
+  }
+  .reel-notch {
+    display:flex;
+    position:absolute;
+    top:24px;
+    left:50%;
+    width:168px;
+    height:46px;
+    border-radius:100px;
+    color:#104a41;
+    background:linear-gradient(160deg,#fff9,transparent 48%,#8ad3c432);
+    font-weight:650;
+    transform:translateX(-50%) scale(.86);
+    visibility:hidden;
+    opacity:0;
+  }
+  .is-folded .reel-notch {
+    pointer-events:auto;
+    visibility:visible;
+    opacity:1;
+    transform:translateX(-50%);
+    transition:opacity .18s .5s,transform .3s .48s;
+  }
+  .reel-notch span {font-size:12px;font-weight:500;border-left:1px solid #236e5e44;padding-left:10px;}
+  .reel-notch:enabled:hover {background-color:#ffffff50;}
+  .reel-sound {
+    display:flex;
+    position:absolute;
+    right:28px;
+    bottom:28px;
+    color:#fff8e7;
+    background:#103e38ed;
+    border:1px solid #fff8e76b;
+    border-radius:50%;
+    width:48px;
+    height:48px;
+  }
+  .is-folded .reel-sound {visibility:hidden;}
+  .reel-sound:enabled:hover {background:#17685b;color:white;}
+  .reel-sound:focus-visible {outline:3px solid #ffa56e;}
+  @media (prefers-reduced-motion:reduce) {
+    .reel-stage * {transition:none!important;}
+  }
+}
