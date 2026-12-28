@@ -10,6 +10,7 @@
     "noEmit": true,
     "types": ["node"],
     "paths": {
+      "react": ["./packages/web-app/node_modules/@types/react/index.d.ts"],
       "@tutor/*": ["./packages/*/src/index.ts"]
     }
   },

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#145047"/>
+      <stop offset="100%" stop-color="#0b2e29"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a8ebd3"/>
+      <stop offset="100%" stop-color="#75ccb0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded squircle container -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="110.5" stroke="#8dd8bf" stroke-opacity="0.18" stroke-width="3"/>
+
+  <!-- Hero mark: balanced speech bubble with clean tail -->
+  <path d="M174 140h164c44.183 0 80 35.817 80 80v68c0 44.183-35.817 80-80 80H230l-70 50c-9.941 7.1-23.75-.005-23.75-12.225V360.5C110.8 349.1 94 320.7 94 288v-68c0-44.183 35.817-80 80-80z" fill="url(#mint)"/>
+
+  <!-- Inner voice waveform bars (centered vertically inside y=140..368, center=254) -->
+  <rect x="158" y="232" width="26" height="44" rx="13" fill="#103f38"/>
+  <rect x="204" y="196" width="26" height="116" rx="13" fill="#103f38"/>
+  <rect x="250" y="214" width="26" height="80" rx="13" fill="#103f38"/>
+  <rect x="296" y="186" width="26" height="136" rx="13" fill="#103f38"/>
+  <rect x="342" y="232" width="26" height="44" rx="13" fill="#103f38"/>
+
+  <!-- Warm gold spark with crisp cutout ring -->
+  <circle cx="386" cy="146" r="36" fill="#12473f"/>
+  <circle cx="386" cy="146" r="24" fill="#ffd272"/>
+</svg>

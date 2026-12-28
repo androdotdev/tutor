@@ -6,9 +6,11 @@
 
 **Learn to code out loud.** Lyceum is an open-source Socratic coding tutor for your terminal and browser. Pick a topic, build a course in a local folder, and talk through each exercise while you work in your own editor.
 
-[Quickstart](#quickstart) · [Voice](#voice-and-hinglish) · [Providers](#choosing-a-model) · [CLI reference](packages/cli/README.md) · [Development](#development)
+[Try the hosted demo](https://sarvam-web.vercel.app/) · [Quickstart](#quickstart) · [Voice](#voice-and-hinglish) · [Providers](#choosing-a-model) · [CLI reference](packages/cli/README.md) · [Development](#development)
 
 ## Demo
+
+[**Start the interactive Express.js lesson**](https://sarvam-web.vercel.app/learn) in your browser without installing anything or signing up. Ask for a hint in Hinglish, edit the starter code, and run the tests. The demo includes one lesson with daily limits on chat and voice. [Run Lyceum locally](#quickstart) to create your own courses.
 
 [![Lyceum launch demo](assets/lyceum-demo.gif)](./lyceum-launch.mp4)
 

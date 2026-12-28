@@ -26,6 +26,15 @@ import {
   resolveVoiceOptions,
   type UserConfig,
 } from "./config";
+import {
+  clampTtsText,
+  clientIp,
+  getOrCreateSessionId,
+  HostedRateLimiter,
+  resolveHostedLimits,
+  sessionCookieHeader,
+  type RateLimits,
+} from "./hosted";
 
 const API_HEADERS = {
   "content-type": "application/x-ndjson; charset=utf-8",
@@ -83,8 +92,26 @@ export function resolveWebAssetsDir(): string | null {
 }
 
 /** Only loopback hosts on this server's port, and same-origin browser requests, may connect. */
-export function isAllowedRequest(host: string | null, origin: string | null, port: number): boolean {
+export function isAllowedRequest(
+  host: string | null,
+  origin: string | null,
+  port: number,
+  hosted = false,
+  allowedOrigins: string[] = [],
+): boolean {
   if (!host) return false;
+  if (hosted) {
+    if (!origin) return true;
+    try {
+      const parsed = new URL(origin);
+      if (allowedOrigins.length) {
+        return allowedOrigins.includes(parsed.origin.toLowerCase());
+      }
+      return parsed.host.toLowerCase() === host.toLowerCase();
+    } catch {
+      return false;
+    }
+  }
   const allowed = [`localhost:${port}`, `127.0.0.1:${port}`];
   if (!allowed.includes(host.toLowerCase())) return false;
   if (!origin) return true;
@@ -202,6 +229,12 @@ export interface WebAppOptions {
   provider: ProviderSelection;
   assetsDir?: string | null;
   port?: number;
+  /** Enable hosted demo mode (per-visitor sessions, rate limits, non-loopback hosts). */
+  hosted?: boolean;
+  /** Optional explicit allowed origins in hosted mode. */
+  allowedOrigins?: string[];
+  /** Override hosted rate limits (tests). */
+  limits?: RateLimits;
   /** Injectable for tests. */
   createSession?: (opts: TutorSessionOptions) => TutorSession;
   synthesize?: (text: string, opts: SpeechOptions) => Promise<SpeechAudio>;
@@ -216,6 +249,13 @@ export function createWebFetchHandler(options: WebAppOptions) {
   const { courseRoot, modules, config, provider } = options;
   const assetsDir = options.assetsDir ?? null;
   const port = options.port ?? 4321;
+  const hosted = options.hosted ?? process.env.LYCEUM_HOSTED === "1";
+  const allowedOrigins = (
+    options.allowedOrigins ??
+    (process.env.LYCEUM_ALLOWED_ORIGINS?.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean) ?? [])
+  );
+  const limits = options.limits ?? resolveHostedLimits();
+  const limiter = hosted ? new HostedRateLimiter(limits) : null;
   const makeSession = options.createSession ?? createTutorSession;
   const synthesize = options.synthesize ?? textToSpeech;
   const transcribe = options.transcribe ?? transcribeAudio;
@@ -224,21 +264,34 @@ export function createWebFetchHandler(options: WebAppOptions) {
 
   const findModule = (id: string): ModuleDesc | undefined => modules.find((m) => m.id === id);
 
+  const sessionBaseDir = (sid: string | null) =>
+    sid ? join(courseRoot, "session", sid) : join(courseRoot, "session");
+
+  const withCookie = (res: Response, sid: string | null, isNew: boolean): Response => {
+    if (!sid || !isNew) return res;
+    const headers = new Headers(res.headers);
+    headers.append("set-cookie", sessionCookieHeader(sid));
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  };
+
   return async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    if (!isAllowedRequest(req.headers.get("host"), req.headers.get("origin"), port)) {
+    if (!isAllowedRequest(req.headers.get("host"), req.headers.get("origin"), port, hosted, allowedOrigins)) {
       return new Response("forbidden", { status: 403 });
     }
+    const visitor = hosted ? getOrCreateSessionId(req) : { id: "", isNew: false };
+    const sid = hosted ? visitor.id : null;
+    const reply = (res: Response) => withCookie(res, sid, visitor.isNew);
 
     // Static web-app bundle (everything that is not /api).
     if (!url.pathname.startsWith("/api/")) {
-      if (req.method !== "GET") return new Response("not found", { status: 404 });
-      if (!assetsDir) return new Response("web UI assets not found — run the build", { status: 503 });
-      return serveAsset(assetsDir, url.pathname);
+      if (req.method !== "GET") return reply(new Response("not found", { status: 404 }));
+      if (!assetsDir) return reply(new Response("web UI assets not found — run the build", { status: 503 }));
+      return reply(serveAsset(assetsDir, url.pathname));
     }
 
     if (req.method === "GET" && url.pathname === "/api/modules") {
-      return Response.json(modules.map(({ id, title }) => ({ id, title })));
+      return reply(Response.json(modules.map(({ id, title }) => ({ id, title }))));
     }
 
     const notesMatch = /^\/api\/modules\/([^/]+)\/notes$/.exec(url.pathname);
@@ -254,7 +307,7 @@ export function createWebFetchHandler(options: WebAppOptions) {
           markdown = "";
         }
       }
-      return Response.json({ id: module.id, title: module.title, markdown });
+      return reply(Response.json({ id: module.id, title: module.title, markdown }));
     }
 
     const historyMatch = /^\/api\/modules\/([^/]+)\/history$/.exec(url.pathname);
@@ -262,8 +315,8 @@ export function createWebFetchHandler(options: WebAppOptions) {
       const moduleId = safeDecode(historyMatch[1]);
       const module = moduleId === null ? undefined : findModule(moduleId);
       if (!module) return new Response("not found", { status: 404 });
-      const turns = loadHistoryFile(join(courseRoot, "session", `${module.id}.json`));
-      return Response.json(turns);
+      const turns = loadHistoryFile(join(sessionBaseDir(sid), `${module.id}.json`));
+      return reply(Response.json(turns));
     }
 
     const audioMatch = /^\/api\/audio\/([^/]+)\/([^/]+)$/.exec(url.pathname);
@@ -279,18 +332,24 @@ export function createWebFetchHandler(options: WebAppOptions) {
       ) {
         return new Response("not found", { status: 404 });
       }
-      const path = join(courseRoot, "session", "audio", module.id, file);
+      const path = join(sessionBaseDir(sid), "audio", module.id, file);
       if (!existsSync(path)) return new Response("not found", { status: 404 });
-      return new Response(Bun.file(path), {
-        headers: {
-          "content-type": AUDIO_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
-          "cache-control": "private, max-age=3600",
-        },
-      });
+      return reply(
+        new Response(Bun.file(path), {
+          headers: {
+            "content-type": AUDIO_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
+            "cache-control": "private, max-age=3600",
+          },
+        }),
+      );
     }
 
     if (req.method === "POST" && url.pathname === "/api/stt") {
       try {
+        if (limiter) {
+          const decision = limiter.take(clientIp(req), "stt");
+          if (!decision.ok) return reply(new Response(decision.message, { status: 429 }));
+        }
         const language = url.searchParams.get("language");
         if (language !== null && !isLanguage(language)) return new Response("unknown language", { status: 400 });
         const moduleId = url.searchParams.get("id");
@@ -312,9 +371,9 @@ export function createWebFetchHandler(options: WebAppOptions) {
           headers.set("x-sarvam-confidence", String(result.languageProbability));
         }
         if (keyterms.length) headers.set("x-sarvam-keyterms", String(keyterms.length));
-        return new Response(result.transcript, { headers });
+        return reply(new Response(result.transcript, { headers }));
       } catch (err) {
-        return new Response((err as Error).message, { status: 502 });
+        return reply(new Response((err as Error).message, { status: 502 }));
       }
     }
 
@@ -341,14 +400,19 @@ export function createWebFetchHandler(options: WebAppOptions) {
       const module = findModule(id);
       if (!module) return new Response("module not found", { status: 404 });
 
+      if (limiter) {
+        const decision = limiter.take(clientIp(req), "speak");
+        if (!decision.ok) return reply(new Response(decision.message, { status: 429 }));
+      }
       const speechOptions = resolveVoiceOptions(config);
       if (language) {
         speechOptions.languageCode = languages[language].code;
       } else if (typeof languageCode === "string" && languageCode.trim()) {
         speechOptions.languageCode = languageCode.trim();
       }
-      const chunks = splitText(markdownToSpeech(text));
-      const audioDir = join(courseRoot, "session", "audio", module.id);
+      const rawSpeech = markdownToSpeech(text);
+      const chunks = splitText(hosted ? clampTtsText(rawSpeech, limits.ttsMaxChars) : rawSpeech);
+      const audioDir = join(sessionBaseDir(sid), "audio", module.id);
       mkdirSync(audioDir, { recursive: true });
       const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({
@@ -409,8 +473,13 @@ export function createWebFetchHandler(options: WebAppOptions) {
       const module = findModule(id);
       if (!module) return new Response("module not found", { status: 404 });
       const wantVoice = say === true;
+      if (limiter) {
+        const decision = limiter.take(clientIp(req), "chat");
+        if (!decision.ok) return reply(new Response(decision.message, { status: 429 }));
+      }
 
-      let session = sessions.get(module.id);
+      const sessionKey = sid ? `${sid}:${module.id}` : module.id;
+      let session = sessions.get(sessionKey);
       if (!session) {
         try {
           session = makeSession({
@@ -420,12 +489,12 @@ export function createWebFetchHandler(options: WebAppOptions) {
             provider,
             userPrompt: config.systemPrompt,
             skillsDir: config.skillsDir,
-            historyFile: join(courseRoot, "session", `${module.id}.json`),
+            historyFile: join(sessionBaseDir(sid), `${module.id}.json`),
           });
         } catch (err) {
-          return new Response((err as Error).message, { status: 502 });
+          return reply(new Response((err as Error).message, { status: 502 }));
         }
-        sessions.set(module.id, session);
+        sessions.set(sessionKey, session);
       }
       const current = session;
 
@@ -436,8 +505,9 @@ export function createWebFetchHandler(options: WebAppOptions) {
       } else if (typeof languageCode === "string" && languageCode.trim()) {
         speechOptions.languageCode = languageCode.trim();
       }
-      const audioDir = join(courseRoot, "session", "audio", module.id);
+      const audioDir = join(sessionBaseDir(sid), "audio", module.id);
       if (wantVoice) mkdirSync(audioDir, { recursive: true });
+      let ttsCharsUsed = 0;
 
       const body = new ReadableStream<Uint8Array>({
         async start(out) {
@@ -497,7 +567,12 @@ export function createWebFetchHandler(options: WebAppOptions) {
             if (!wantVoice || voiceFailed) return;
             const clean = markdownToSpeech(raw).trim();
             if (!clean) return;
-            for (const part of splitText(clean)) queue.push(part);
+            const remaining = hosted ? limits.ttsMaxChars - ttsCharsUsed : clean.length;
+            if (remaining <= 0) return;
+            const bounded = hosted ? clampTtsText(clean, remaining) : clean;
+            if (!bounded) return;
+            ttsCharsUsed += bounded.length;
+            for (const part of splitText(bounded)) queue.push(part);
             void pump();
           };
 
@@ -539,6 +614,9 @@ export function createWebFetchHandler(options: WebAppOptions) {
 }
 
 export async function runWeb(courseRoot: string, port = 4321): Promise<void> {
+  const hosted = process.env.LYCEUM_HOSTED === "1";
+  const resolvedPort = Number.parseInt(process.env.PORT ?? "", 10) || port;
+  const hostname = process.env.LYCEUM_HOST?.trim() || (hosted ? "0.0.0.0" : "127.0.0.1");
   const config = loadUserConfig();
   const provider = resolveProvider(config.provider);
   if (!provider) throw new Error("no LLM provider configured: run lyceum setup");
@@ -549,12 +627,20 @@ export async function runWeb(courseRoot: string, port = 4321): Promise<void> {
     throw new Error("web UI assets not found: run `bun run build` (or set LYCEUM_WEB_DIR)");
   }
 
-  // Bind loopback only: the tutor can run code and read this machine.
+  // Bind loopback only by default; hosted mode explicitly opts into 0.0.0.0 + rate limits.
   Bun.serve({
-    hostname: "127.0.0.1",
-    port,
+    hostname,
+    port: resolvedPort,
     idleTimeout: 255,
-    fetch: createWebFetchHandler({ courseRoot, modules, config, provider, assetsDir, port }),
+    fetch: createWebFetchHandler({
+      courseRoot,
+      modules,
+      config,
+      provider,
+      assetsDir,
+      port: resolvedPort,
+      hosted,
+    }),
   });
-  console.log(`lyceum web: http://localhost:${port}  (Ctrl+C to stop)`);
+  console.log(`lyceum web${hosted ? " (hosted)" : ""}: http://${hostname}:${resolvedPort}  (Ctrl+C to stop)`);
 }

@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+packages/*/node_modules
+packages/*/dist
+.env
+.env.*
+demo-video
+*.mp4
+assets/design
+session
+.lyceum

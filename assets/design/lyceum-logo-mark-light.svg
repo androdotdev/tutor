@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <!-- Light paper variant -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="#f3f1e9"/>
+  <rect x="26" y="26" width="460" height="460" rx="110" stroke="#103f38" stroke-opacity="0.14" stroke-width="4"/>
+
+  <!-- Hero mark in deep teal -->
+  <path d="M174 140h164c44.183 0 80 35.817 80 80v68c0 44.183-35.817 80-80 80H230l-70 50c-9.941 7.1-23.75-.005-23.75-12.225V360.5C110.8 349.1 94 320.7 94 288v-68c0-44.183 35.817-80 80-80z" fill="#095a50"/>
+
+  <!-- Inner voice waveform bars -->
+  <rect x="158" y="232" width="26" height="44" rx="13" fill="#f3f1e9"/>
+  <rect x="204" y="196" width="26" height="116" rx="13" fill="#8dd8bf"/>
+  <rect x="250" y="214" width="26" height="80" rx="13" fill="#f3f1e9"/>
+  <rect x="296" y="186" width="26" height="136" rx="13" fill="#8dd8bf"/>
+  <rect x="342" y="232" width="26" height="44" rx="13" fill="#f3f1e9"/>
+
+  <!-- Warm gold spark with crisp cutout ring -->
+  <circle cx="386" cy="146" r="36" fill="#f3f1e9"/>
+  <circle cx="386" cy="146" r="24" fill="#ffd272"/>
+</svg>

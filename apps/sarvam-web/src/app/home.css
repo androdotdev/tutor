@@ -1,0 +1,37 @@
+.home { max-width:1440px; margin:auto; padding:0 6%; }
+.home a { display:inline-flex; align-items:center; gap:8px; color:inherit; text-decoration:none; }
+.home nav { display:flex; align-items:center; height:94px; gap:36px; border-bottom:1px solid var(--line); font-size:14px; font-weight:600; background:none; padding:0; }
+.home nav a:hover { color:var(--accent); }
+.home .brand { margin-right:auto; font-size:29px; font-weight:740; letter-spacing:-1.6px; }
+.home nav a:last-child {color:var(--accent);}
+.home .intro { display:grid; grid-template-columns:1fr 1.1fr; align-items:center; padding:clamp(40px,5vw,80px) 0; }
+.home .eyebrow {display:flex;align-items:center;gap:10px;color:var(--accent);font-weight:650;font-size:14px;}
+.home .eyebrow svg {width:24px;height:24px;}
+.home h1 {font-size:clamp(48px,6.55vw,100px);font-weight:690;line-height:1.02;letter-spacing:-.074em;margin:24px 0;}
+.home em {color:var(--accent);font-family:Georgia,serif;font-weight:500;font-size:1.14em;letter-spacing:-.068em;}
+.home .pitch {max-width:445px;color:var(--mut);font-size:clamp(17px,1.35vw,21px);line-height:1.58;}
+.home .start {background:var(--accent);color:#fff9e9;padding:16px 23px;border-radius:7px;margin-top:30px;gap:22px;font-size:16px;font-weight:600;}
+.home .start:hover {background:#0d483f;}
+.home .fine, .home footer {font-size:13px;color:var(--mut);margin-top:14px;}
+.tutor-model {width:100%;aspect-ratio:1.24;background:url(/tutor.webp) center/contain no-repeat;}
+.tutor-model:has(canvas) {background:none;}
+.tutor-model canvas {display:block;}
+.home .steps {border-block:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);gap:6%;padding:36px 0;}
+.home .steps svg {color:var(--accent);width:26px;height:26px;}
+.home h2 {font-size:20px;letter-spacing:-.04em;margin:11px 0 6px;}
+.home article p {font-size:15px;color:var(--mut);max-width:36ch;}
+.home footer {padding:8px 0 24px;max-width:none;width:100%;margin-inline:0;}
+@media(max-width:760px){
+ .home nav {gap:16px;height:72px;font-size:13px;}
+ .home .brand {font-size:23px;}
+ .home .brand img {width:36px;height:36px;}
+ .home .intro {grid-template-columns:1fr;gap:22px;padding-bottom:20px;}
+ .home h1 {font-size:clamp(48px,13vw,76px);}
+ .home .steps {grid-template-columns:1fr;gap:25px;}
+ .home article p {max-width:48ch;}
+ .tutor-model {max-width:490px;margin:auto;}
+}
+@media(max-width:520px){.home nav a:nth-child(2){display:none;}.home nav svg{display:block;}.home .start{font-size:15px;padding:14px;gap:12px;}}
+.home footer {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.home footer a {color:var(--accent);font-weight:650;gap:3px;}
+.home footer svg {width:15px;height:15px;}
