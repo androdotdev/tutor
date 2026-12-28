@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isLanguage, languages, isSpoiler, resolveCourse, type ModuleDesc } from "@tutor/shared";
+import { lessonKeyterms, isLanguage, languages, isSpoiler, resolveCourse, type ModuleDesc } from "@tutor/shared";
 import { resolveProvider, type ProviderSelection } from "@tutor/llms";
 import {
   createTutorSession,
@@ -31,6 +31,7 @@ import {
   clientIp,
   getOrCreateSessionId,
   HostedRateLimiter,
+  hostedSessionRoot,
   resolveHostedLimits,
   sessionCookieHeader,
   type RateLimits,
@@ -137,38 +138,16 @@ export function audioExt(mimeType: string): string {
  * Never reads spoiler/solution paths.
  */
 export function extractKeyterms(module: ModuleDesc, courseRoot: string, limit = 20): string[] {
-  const terms: string[] = [];
-  const seen = new Set<string>();
-  const add = (raw: string) => {
-    const clean = raw.trim().replace(/[.,;:!?'"()]+$/g, "").replace(/\(\)$/, "").trim();
-    if (clean.length < 2 || clean.length > 32) return;
-    if (/^\d+$/.test(clean) || /\s{2,}/.test(clean)) return;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) return;
-    seen.add(key);
-    terms.push(clean);
-  };
-
+  let markdown = "";
   if (module.readme && !isSpoiler(courseRoot, module.readme)) {
     try {
-      const markdown = readFileSync(module.readme, "utf8");
-      const withoutFences = markdown.replace(/(?:```|~~~)[\s\S]*?(?:```|~~~)/g, " ");
-      for (const match of withoutFences.matchAll(/`([^`\n]+)`/g)) {
-        const token = match[1].trim();
-        // Skip multi-word commands/sentences longer than a short term.
-        if (token.split(/\s+/).length <= 2) add(token);
-        if (terms.length >= limit) return terms;
-      }
+      markdown = readFileSync(module.readme, "utf8");
     } catch {
       /* unreadable readme; fall back to title terms */
     }
   }
 
-  for (const word of module.title.split(/[^A-Za-z0-9_./-]+/)) {
-    if (word.length >= 3) add(word);
-    if (terms.length >= limit) break;
-  }
-  return terms;
+  return lessonKeyterms(markdown, module.title, limit);
 }
 
 /** Take one complete sentence / paragraph from a streaming reply, keeping code fences intact. */
@@ -264,8 +243,8 @@ export function createWebFetchHandler(options: WebAppOptions) {
 
   const findModule = (id: string): ModuleDesc | undefined => modules.find((m) => m.id === id);
 
-  const sessionBaseDir = (sid: string | null) =>
-    sid ? join(courseRoot, "session", sid) : join(courseRoot, "session");
+  const sessionRoot = hosted ? hostedSessionRoot(courseRoot) : join(courseRoot, "session");
+  const sessionBaseDir = (sid: string | null) => sid ? join(sessionRoot, sid) : sessionRoot;
 
   const withCookie = (res: Response, sid: string | null, isNew: boolean): Response => {
     if (!sid || !isNew) return res;

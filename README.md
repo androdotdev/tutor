@@ -165,7 +165,7 @@ bun run lyceum --help
 bun run --cwd packages/web dev
 ```
 
-The public landing page lives in [packages/web](packages/web). The local tutor UI lives in [packages/web-app](packages/web-app). To test the bundled experience, run `bun run build` at the repository root, then invoke `bun /absolute/path/to/tutor/packages/cli/dist/bin.js web` from a course directory.
+The [hosted demo](apps/sarvam-web/README.md) has its own Next.js landing page, browser editor and setup guide. The standalone project site lives in [packages/web](packages/web). The local tutor UI lives in [packages/web-app](packages/web-app). To test the bundled experience, run `bun run build` at the repository root, then invoke `bun /absolute/path/to/tutor/packages/cli/dist/bin.js web` from a course directory.
 
 | Package | Responsibility |
 | --- | --- |
@@ -181,6 +181,7 @@ bun run lint
 bun run test
 bun run smoke
 bun run build
+bun run build:demo
 bun run --cwd packages/web build
 ```
 

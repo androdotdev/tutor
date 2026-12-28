@@ -1,4 +1,5 @@
 "use client";
+import Usage from "./Usage";
 import Split from "./Split";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -36,6 +37,7 @@ export default function Workspace() {
   const [banner, setBanner] = useState("");
   const [generatingId, setGeneratingId] = useState<number | null>(null);
   const [view, setView] = useState<View>("Tutor");
+  const [attachment, setAttachment] = useState("");
   const [testOutput, setTestOutput] = useState("");
 
   const nextId = useRef(1);
@@ -84,6 +86,7 @@ export default function Workspace() {
     setDraft("");
     setNotes(null);
     setExercise(null);
+    setAttachment("");
     setTestOutput("");
     setMessages([]);
     setHistory([]);
@@ -136,6 +139,8 @@ export default function Workspace() {
       if (!moduleId || busy) return;
       const activeModule = moduleId;
       const turns = history;
+      const sharedCode = attachment || undefined;
+      setAttachment("");
       const wantVoice = say;
       const playToken = stop();
       setBusy(true);
@@ -154,7 +159,7 @@ export default function Workspace() {
 
       let reply = "";
       try {
-        await streamChat({ moduleId: activeModule, text, say: wantVoice, language, history: turns }, (event) => {
+        await streamChat({ moduleId: activeModule, sharedCode, text, say: wantVoice, language, history: turns }, (event) => {
           if (event.type === "text") {
             reply += event.text;
             patchMessage(assistantId, (m) => ({ ...m, text: m.text + event.text, pending: false }));
@@ -177,7 +182,7 @@ export default function Workspace() {
         setBusy(false);
       }
     },
-    [moduleId, busy, history, say, language, stop, enqueue, patchMessage, appendTurn],
+    [moduleId, busy, history, attachment, say, language, stop, enqueue, patchMessage, appendTurn],
   );
 
   const speakMessage = useCallback(
@@ -242,6 +247,7 @@ export default function Workspace() {
             </button>
           ))}
         </div>
+        <Usage busy={busy} modules={modules} />
         <label className="say">
           Speak replies
           <input
@@ -276,6 +282,15 @@ export default function Workspace() {
           starter={exercise?.exercise ?? ""}
           tests={exercise?.tests ?? ""}
           disabled={!exercise}
+          onShare={code => {
+            if (code.length > 8000) {
+              setBanner("Code exceeds 8,000 characters. Paste a smaller excerpt in the chat.");
+              return;
+            }
+            setAttachment(code);
+            setView("Tutor");
+            requestAnimationFrame(() => editor.current?.focus());
+          }}
           onResult={(output) => setTestOutput(output)}
         />
         <main className="chat">
@@ -336,6 +351,16 @@ export default function Workspace() {
               ))}
             </div>
           </div>
+          {attachment && (
+            <div className="attachment">
+              <details>
+                <summary>Preview index.js · {attachment.length} characters</summary>
+                <pre>{attachment}</pre>
+              </details>
+              <button type="button" onClick={() => setAttachment("")}>Remove</button>
+              <small>This snapshot goes to Sarvam with your next message only. Check for secrets before sending.</small>
+            </div>
+          )}
           <Composer
             key={moduleId}
             busy={busy}

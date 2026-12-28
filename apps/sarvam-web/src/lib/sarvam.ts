@@ -1,4 +1,5 @@
-import { markdownToSpeech, splitText, textToSpeech, transcribeAudio } from "./sarvamVoice";
+import { markdownToSpeech, splitText, textToSpeech } from "../generated/speak";
+import { transcribeAudio } from "../generated/transcribe";
 import { languages, type Language } from "./languages";
 import { clampTtsText } from "./limits";
 
@@ -75,6 +76,7 @@ export async function transcribeClip(
   const pref = language ? languages[language] : undefined;
   return transcribeAudio(audio, {
     apiKey: sarvamKey(),
+    timeoutMs: 18_000,
     model: SARVAM_STT_MODEL,
     mode: pref?.mode ?? "codemix",
     languageCode: pref?.code,
@@ -92,6 +94,7 @@ export async function synthesizeReply(text: string, language: Language | undefin
   for (const chunk of chunks) {
     const audio = await textToSpeech(chunk, {
       apiKey: sarvamKey(),
+      timeoutMs: 18_000,
       model: SARVAM_TTS_MODEL,
       languageCode: language ? languages[language].code : "en-IN",
       outputAudioCodec: "mp3",

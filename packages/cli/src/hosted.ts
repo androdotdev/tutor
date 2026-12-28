@@ -1,4 +1,20 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, relative, sep } from "node:path";
+
+export { clampTtsText } from "@tutor/shared";
+
+/** Keep hosted data outside the course, including when two courses use the same module id. */
+export function hostedSessionRoot(courseRoot: string, home = homedir()): string {
+  const course = realpathSync(courseRoot);
+  const courseId = createHash("sha256").update(course).digest("hex");
+  const base = join(realpathSync(home), ".lyceum", "hosted", courseId);
+  if (relative(course, base).split(sep)[0] !== "..") {
+    throw new Error("Hosted sessions need a home directory outside the course");
+  }
+  return base;
+}
 
 export type LimitKind = "stt" | "chat" | "speak";
 
@@ -126,15 +142,4 @@ export function getOrCreateSessionId(req: Request): { id: string; isNew: boolean
 
 export function sessionCookieHeader(id: string): string {
   return `${SID_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax`;
-}
-
-/** Cap synthesized TTS text in hosted mode so a long reply cannot drain credits. */
-export function clampTtsText(text: string, maxChars: number): string {
-  const trimmed = text.trim();
-  if (maxChars <= 0 || trimmed.length <= maxChars) return trimmed;
-  const slice = trimmed.slice(0, maxChars);
-  const boundary = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "), slice.lastIndexOf("। "));
-  if (boundary >= Math.floor(maxChars * 0.25)) return slice.slice(0, boundary + 1).trim();
-  const ws = slice.lastIndexOf(" ");
-  return (ws > 0 ? slice.slice(0, ws) : slice).trim();
 }

@@ -16,6 +16,9 @@ export async function POST(req: Request) {
   if (typeof body?.text !== "string" || !body.text.trim() || typeof body?.moduleId !== "string") {
     return new Response("moduleId and text are required", { status: 400 });
   }
+  if (body.sharedCode !== undefined && (typeof body.sharedCode !== "string" || body.sharedCode.length > 8000)) {
+    return new Response("Invalid code attachment (8,000 characters maximum)", { status: 400 });
+  }
   if (!findModule(body.moduleId)) return new Response("Unknown lesson", { status: 404 });
   const denied = body.say === true ? await guard(req, "chat", "speak") : await guard(req, "chat");
   if (denied) return denied;

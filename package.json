@@ -11,10 +11,12 @@
     "tutor": "bun run packages/cli/src/bin.ts",
     "build": "bun run --cwd packages/cli build",
     "build:web": "bun run --cwd packages/web-app build",
-    "test": "bun test packages/*/test apps/sarvam-web/test/*.test.ts",
+    "test": "bun run prepare:demo && bun test packages/*/test apps/sarvam-web/test/*.test.ts",
     "typecheck": "bunx tsc --noEmit",
-    "lint": "eslint packages",
-    "smoke": "bun run packages/agents/smoke.ts"
+    "lint": "eslint packages apps/sarvam-web/src apps/sarvam-web/test",
+    "smoke": "bun run packages/agents/smoke.ts",
+    "prepare:demo": "bun apps/sarvam-web/scripts/prepare.mjs",
+    "build:demo": "bun run --cwd apps/sarvam-web build"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

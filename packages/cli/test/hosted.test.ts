@@ -10,6 +10,7 @@ import {
   clientIp,
   getOrCreateSessionId,
   HostedRateLimiter,
+  hostedSessionRoot,
 } from "../src/hosted";
 import { createWebFetchHandler, isAllowedRequest } from "../src/web";
 
@@ -134,4 +135,17 @@ describe("hosted web handler guards", () => {
     expect(second.status).toBe(429);
     expect(await second.text()).toContain("Daily demo limit reached");
   });
+});
+
+test("hosted history is outside the course and scoped to its canonical path", () => {
+  const home = mkdtempSync(join(tmpdir(), "lyceum-session-test-"));
+  try {
+    for (const name of ["one", "two"]) mkdirSync(join(home, name));
+    const first = hostedSessionRoot(join(home, "one"), home);
+    expect(first.startsWith(join(home, ".lyceum", "hosted"))).toBe(true);
+    expect(first).not.toBe(hostedSessionRoot(join(home, "two"), home));
+    expect(() => hostedSessionRoot(home, home)).toThrow("outside the course");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

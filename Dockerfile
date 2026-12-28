@@ -25,7 +25,7 @@ COPY demo-course ./demo-course
 RUN bun run build
 
 # Hugging Face Spaces runs containers as non-root UID 1000.
-RUN mkdir -p /app/demo-course/session && chown -R 1000:1000 /app
+RUN mkdir -p /home/bun/.lyceum/hosted && chown -R 1000:1000 /home/bun/.lyceum
 USER 1000
 
 ENV NODE_ENV=production \

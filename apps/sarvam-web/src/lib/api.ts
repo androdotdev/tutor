@@ -64,7 +64,7 @@ export async function transcribeClip(
   if (language) params.set("language", language);
   if (moduleId) params.set("id", moduleId);
   const query = params.toString();
-  const r = await fetch(query ? `/api/stt?${query}` : "/api/stt", {
+  const r = await paidRequest(query ? `/api/stt?${query}` : "/api/stt", {
     method: "POST",
     headers: { "content-type": blob.type || "audio/webm" },
     body: blob,
@@ -116,6 +116,7 @@ export async function* readNdjson<T>(body: ReadableStream<Uint8Array>): AsyncGen
 }
 
 export interface ChatRequest {
+  sharedCode?: string;
   moduleId: string;
   text: string;
   say: boolean;
@@ -127,7 +128,7 @@ export async function streamChat(
   request: ChatRequest,
   onEvent: (event: ChatEvent) => void,
 ): Promise<void> {
-  const r = await fetch("/api/chat", {
+  const r = await paidRequest("/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(request),
@@ -146,11 +147,20 @@ export async function streamSpeak(
   request: SpeakRequest,
   onEvent: (event: ChatEvent) => void,
 ): Promise<void> {
-  const r = await fetch("/api/speak", {
+  const r = await paidRequest("/api/speak", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(request),
   });
   if (!r.ok || !r.body) throw new Error(await errorText(r));
   for await (const event of readNdjson<ChatEvent>(r.body)) onEvent(event);
+}
+
+async function paidRequest(url: string, init: RequestInit) {
+  try {
+    return await fetch(url, init);
+  } finally {
+    // All three endpoints reserve their quota before sending response headers.
+    window.dispatchEvent(new Event("lyceum:usage"));
+  }
 }

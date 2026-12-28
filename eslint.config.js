@@ -6,6 +6,7 @@ export default tseslint.config(
   {
     ignores: [
       "**/node_modules/**",
+      "apps/sarvam-web/src/generated/**",
       "packages/cli/dist/**",
       "packages/**/dist/**",
     ],

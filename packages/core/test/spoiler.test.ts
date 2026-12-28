@@ -200,3 +200,17 @@ describe("grep spoiler gate", () => {
     expect(r.message).toContain("invalid regex");
   });
 });
+
+test("course tools exclude private session files, including aliases", async () => {
+  const dir = join(root, "session", "visitor");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "01.json");
+  writeFileSync(file, "PRIVATE_HISTORY_MARKER");
+  symlinkSync(file, join(root, "linked-history"));
+  for (const path of ["session/visitor/01.json", "linked-history"]) {
+    const result = await call(read_file, { path });
+    expect(result.blocked).toBe(true);
+  }
+  const search = await call(grep, { pattern: "PRIVATE_HISTORY_MARKER" });
+  expect(search.matches[0]).toStartWith("no matches");
+});

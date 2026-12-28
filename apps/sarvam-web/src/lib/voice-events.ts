@@ -19,6 +19,7 @@ export async function* speakEvents(text: string, language?: Language): AsyncGene
 
 export async function* chatEvents(body: {
     moduleId: string;
+    sharedCode?: string;
     text: string;
     say?: boolean;
     language?: unknown;
@@ -37,7 +38,7 @@ export async function* chatEvents(body: {
         .filter((t) => t && (t.who === "user" || t.who === "assistant") && typeof t.text === "string")
         .map((t) => ({ who: t.who, text: t.text.slice(0, 1200) }))
     : [];
-  const messages: ChatTurn[] = buildChatMessages(mod, safeHistory, body.text.slice(0, 4000), language);
+  const messages: ChatTurn[] = buildChatMessages(mod, safeHistory, body.text.slice(0, 4000), language, body.sharedCode);
 
   let reply = "";
   for await (const chunk of streamSarvamChat(messages)) {

@@ -315,3 +315,9 @@ publish workflow (`.github/workflows/publish.yml`) builds, sets the version
 from the tag, and runs `npm publish --access public` with the `NPM_TOKEN`
 secret. `files` ships only `dist`; npm always includes this README on the
 package page.
+
+### Hosting the CLI web server
+
+The default local web server keeps its course history in `session/`. In the optional server mode (`LYCEUM_HOSTED=1`), each visitor's files live under `~/.lyceum/hosted/<course hash>/<visitor id>/`. Use a writable home outside the course. Existing hosted histories in the old course directory stay on disk and are not automatically imported. Course tools exclude the session directory.
+
+Use only trusted courses. Tests run on the server with the server process's permissions. The CLI's in-memory rate limits reset on restart. The [public Next.js demo](../../apps/sarvam-web/README.md) instead runs exercises in the browser and uses Redis quotas.

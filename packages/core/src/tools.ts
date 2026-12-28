@@ -14,9 +14,19 @@ const MAX_FILE = 64 * 1024; // bytes read per file into model context
 /** Normalized course root without trailing separators. */
 const rootOf = (courseRoot: string) => courseRoot.replace(/[\\/]+$/, "");
 
+// Session transcripts and recordings are private, including legacy hosted data.
+// Check both the requested path and resolved symlink target through withinCourse.
+function privateSession(root: string, abs: string): boolean {
+  return relative(root, abs).split(sep)[0]?.toLowerCase() === "session";
+}
+
 /** True when `abs` is `root` itself or lexically under it (trailing-sep aware). */
 function withinRoot(root: string, abs: string): boolean {
   return abs === root || abs.startsWith(root + sep);
+}
+
+function withinCourse(root: string, abs: string): boolean {
+  return withinRoot(root, abs) && !privateSession(root, abs);
 }
 
 /**
@@ -85,7 +95,7 @@ export function buildTools(ctx: TutorContext) {
     execute: async (_toolCallId, input: Static<typeof readFileParams>) => {
       const courseRoot = rootOf(ctx.courseRoot);
       const abs = join(courseRoot, input.path);
-      if (!withinRoot(courseRoot, abs)) return jsonResult(escapes());
+      if (!withinCourse(courseRoot, abs)) return jsonResult(escapes());
       // Lexical gate: solutions dirs + project solution stubs (covers both layouts).
       if (isSpoiler(courseRoot, abs) || underSolutionPath(ctx.modules, abs)) return jsonResult(redacted());
       // Symlink-hardening: re-check the fully resolved path, which may point
@@ -96,7 +106,7 @@ export function buildTools(ctx: TutorContext) {
       } catch {
         return jsonResult({ blocked: true, message: `no such file: ${input.path}` });
       }
-      if (!withinRoot(courseRoot, real)) return jsonResult(escapes());
+      if (!withinCourse(courseRoot, real)) return jsonResult(escapes());
       if (isSpoiler(courseRoot, real) || underSolutionPath(ctx.modules, real)) return jsonResult(redacted());
       let st: ReturnType<typeof statSync>;
       try {
@@ -149,6 +159,7 @@ export function buildTools(ctx: TutorContext) {
         for (const ent of entries) {
           if (matches.length >= MAX_GREP_MATCHES) return;
           const abs = join(dir, ent.name);
+          if (privateSession(courseRoot, abs)) continue;
           if (ent.isDirectory()) {
             if (ent.name === "node_modules" || ent.name === ".git" || ent.name === "dist") continue;
             if (isSpoiler(courseRoot, abs)) continue; // solutions/ dirs
@@ -163,7 +174,7 @@ export function buildTools(ctx: TutorContext) {
             } catch {
               continue;
             }
-            if (!withinRoot(courseRoot, real)) continue;
+            if (!withinCourse(courseRoot, real)) continue;
             if (isSpoiler(courseRoot, real) || underSolutionPath(ctx.modules, real)) continue;
             let text: string;
             try {
@@ -320,7 +331,7 @@ export function buildAuthorTools(ctx: TutorContext, deps: { search?: SearchFn } 
     execute: async (_toolCallId, input: Static<typeof writeFileParams>) => {
       const courseRoot = rootOf(ctx.courseRoot);
       const abs = join(courseRoot, input.path);
-      if (!withinRoot(courseRoot, abs)) return jsonResult(escapes());
+      if (!withinCourse(courseRoot, abs)) return jsonResult(escapes());
       if (isSpoiler(courseRoot, abs) || underSolutionPath(ctx.modules, abs)) {
         return jsonResult({ blocked: true, message: "writing to solutions/ is not allowed" });
       }
@@ -350,7 +361,7 @@ export function buildAuthorTools(ctx: TutorContext, deps: { search?: SearchFn } 
       } catch {
         return jsonResult({ blocked: true, message: `cannot resolve parent: ${input.path}` });
       }
-      if (!withinRoot(courseRoot, realParent)) return jsonResult(escapes());
+      if (!withinCourse(courseRoot, realParent)) return jsonResult(escapes());
       if (isSpoiler(courseRoot, realParent) || underSolutionPath(ctx.modules, realParent)) {
         return jsonResult({ blocked: true, message: "writing to solutions/ is not allowed" });
       }

@@ -11,11 +11,15 @@ interface Props {
   moduleId: string;
   starter: string;
   tests: string;
+  onShare: (code: string) => void;
   onResult: (output: string, pass: number, fail: number) => void;
   disabled: boolean;
 }
 
-export default function ExercisePanel({ moduleId, starter, tests, onResult, disabled }: Props) {
+export default function ExercisePanel({ moduleId, starter, tests, onShare, onResult, disabled }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [prediction, setPrediction] = useState("");
+  const [guess, setGuess] = useState("");
   const key = `lyceum.exercise.${moduleId}`;
   const [code, setCode] = useState(starter);
   const [output, setOutput] = useState("");
@@ -41,7 +45,16 @@ export default function ExercisePanel({ moduleId, starter, tests, onResult, disa
   const currentCode = useRef(code);
   currentCode.current = code;
 
+  function askPrediction() {
+    if (running || disabled) return;
+    setGuess("");
+    dialog.current?.showModal();
+  }
+
   async function run() {
+    if (!guess.trim()) return;
+    dialog.current?.close();
+    setPrediction(guess.trim());
     if (running || disabled) return;
     setRunning(true);
     setOutput("Running tests in your browser…\n");
@@ -63,29 +76,44 @@ export default function ExercisePanel({ moduleId, starter, tests, onResult, disa
 
   return (
     <section className="exercise" aria-label="Exercise editor">
+      <dialog ref={dialog} className="prediction" aria-labelledby="prediction-title">
+        <form onSubmit={e => { e.preventDefault(); void run(); }}>
+          <h2 id="prediction-title">What do you expect?</h2>
+          <label>Predict one test result and explain why.
+            <input autoFocus required maxLength={240} value={guess} onChange={e => setGuess(e.target.value)}
+              placeholder="I think the first test will…" />
+          </label>
+          <small>Your prediction stays in this browser.</small>
+          <div>
+            <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
+            <button className="run-tests" disabled={!guess.trim() || running}>Run tests</button>
+          </div>
+        </form>
+      </dialog>
       <div className="panel-head">
         <b>
           <Code2 />
           Exercise
         </b>
-        <span className="pill">index.js</span>
+        <button type="button" className="share-code" disabled={disabled || !code.trim()}
+          onClick={() => onShare(code)} title="Preview your code before sharing it with the tutor">Share code</button>
         <button
           type="button"
           className="ghost"
           title="Reset to starter stub"
           aria-label="Reset to starter stub"
           disabled={running || code === starter}
-          onClick={() => update(starter)}
+          onClick={() => { if (confirm("Replace your edits with the starter code?")) update(starter); }}
         >
           <RotateCcw />
         </button>
-        <button type="button" className="run-tests" title="Run tests (Ctrl or ⌘ + Enter)" disabled={running || disabled} onClick={run}>
+        <button type="button" className="run-tests" title="Run tests (Ctrl or ⌘ + Enter)" disabled={running || disabled} onClick={askPrediction}>
           <FlaskConical />
           {running ? "Running…" : "Run tests"}
         </button>
       </div>
       <Split vertical>
-      <CodeEditor key={moduleId} value={code} onChange={update} onRun={run} />
+      <CodeEditor key={moduleId} value={code} onChange={update} onRun={askPrediction} />
       <div className="test-output-wrap">
         <div className="test-output-head">
           <Terminal />
@@ -97,6 +125,7 @@ export default function ExercisePanel({ moduleId, starter, tests, onResult, disa
           )}
         </div>
         <pre className="test-output" aria-live="polite">
+          {output && prediction && <span className="forecast">Your prediction: {prediction}{"\n\n"}</span>}
           {output || "Run the tests, then ask the tutor what the output means."}
         </pre>
       </div>

@@ -1,13 +1,12 @@
 import { isLanguage } from "../../../lib/languages";
-import { extractKeyterms, findModule } from "../../../lib/course";
+import { lessonKeyterms } from "../../../generated/keyterms";
+import { findModule } from "../../../lib/course";
 import { guard } from "../../../lib/http";
 import { transcribeClip } from "../../../lib/sarvam";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-
-
   const url = new URL(req.url);
   const requested = url.searchParams.get("language");
   if (requested !== null && !isLanguage(requested)) {
@@ -16,7 +15,7 @@ export async function POST(req: Request) {
   const language = isLanguage(requested) ? requested : undefined;
   const moduleId = url.searchParams.get("id");
   const mod = moduleId ? findModule(moduleId) : undefined;
-  const keyterms = mod ? extractKeyterms(mod.readme) : [];
+  const keyterms = mod ? lessonKeyterms(mod.readme, mod.title) : [];
 
   const bytes = new Uint8Array(await req.arrayBuffer());
   if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) {

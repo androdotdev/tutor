@@ -9,13 +9,6 @@ export async function guard(req: Request, ...kinds: LimitKind[]): Promise<Respon
   }
 }
 
-export function json(data: unknown, cookie?: string, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", ...(cookie ? { "set-cookie": cookie } : {}) },
-  });
-}
-
 export type StreamEvent =
   | { type: "text"; text: string }
   | { type: "audio"; url: string }
@@ -24,7 +17,7 @@ export type StreamEvent =
   | { type: "done" };
 
 /** Turn an async event generator into an NDJSON streaming Response. */
-export function ndjson(events: AsyncGenerator<StreamEvent>, cookie?: string): Response {
+export function ndjson(events: AsyncGenerator<StreamEvent>): Response {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(out) {
@@ -43,7 +36,6 @@ export function ndjson(events: AsyncGenerator<StreamEvent>, cookie?: string): Re
     headers: {
       "content-type": "application/x-ndjson; charset=utf-8",
       "cache-control": "no-store",
-      ...(cookie ? { "set-cookie": cookie } : {}),
     },
   });
 }

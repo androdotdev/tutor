@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 export type LimitKind = "stt" | "chat" | "speak";
 
@@ -50,61 +50,55 @@ redis.call("EXPIRE", KEYS[1], 90000)
 return 1
 `;
 
-export async function reserve(req: Request, kinds: LimitKind[]): Promise<boolean> {
+function bucket(req: Request) {
+  const day = new Date().toISOString().slice(0, 10);
+  const ip = req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const visitor = createHash("sha256").update(day + ":" + ip).digest("hex");
+  return { key: "lyceum:quota:" + day, visitor, resetAt: Date.parse(day) + 86400000 };
+}
+
+async function command(args: string[]): Promise<unknown> {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url?.startsWith("https://") || !token || process.env.LYCEUM_PAUSE_AI === "1") {
     throw new Error("Demo unavailable");
   }
-  const limits = resolveLimits();
-  const day = new Date().toISOString().slice(0, 10);
-  const ip = req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const visitor = createHash("sha256").update(day + ":" + ip).digest("hex");
-  const fields = kinds.flatMap(kind => [
-    kind, String(limits.global[kind]), visitor + ":" + kind, String(limits.perIp[kind]),
-  ]);
   const response = await fetch(url, {
     method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3000),
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-    body: JSON.stringify(["EVAL", reserveScript, "1", "lyceum:quota:" + day, ...fields]),
+    body: JSON.stringify(args),
   });
   if (!response.ok) throw new Error("Quota store unavailable");
   const { result } = await response.json();
+  return result;
+}
+
+export async function readQuota(req: Request) {
+  const kinds: LimitKind[] = ["chat", "stt", "speak"];
+  const { key, visitor, resetAt } = bucket(req);
+  const fields = kinds.flatMap(kind => [kind, visitor + ":" + kind]);
+  const result = await command(["HMGET", key, ...fields]);
+  if (!Array.isArray(result) || result.length !== fields.length ||
+      result.some(n => n !== null && !/^\d+$/.test(String(n)))) throw new Error("Invalid usage");
+  const limits = resolveLimits();
+  const items = kinds.map((kind, i) => {
+    const limit = limits.perIp[kind];
+    const personal = limit - Number(result[i * 2 + 1]);
+    const shared = limits.global[kind] - Number(result[i * 2]);
+    return { kind, limit, remaining: Math.max(0, Math.min(personal, shared)), shared: shared < personal };
+  });
+  return { items, resetAt };
+}
+
+export async function reserve(req: Request, kinds: LimitKind[]): Promise<boolean> {
+  const limits = resolveLimits();
+  const { key, visitor } = bucket(req);
+  const fields = kinds.flatMap(kind => [
+    kind, String(limits.global[kind]), visitor + ":" + kind, String(limits.perIp[kind]),
+  ]);
+  const result = await command(["EVAL", reserveScript, "1", key, ...fields]);
   if (result !== 0 && result !== 1) throw new Error("Invalid quota response");
   return result === 1;
 }
 
-const SID_COOKIE = "lyceum_sid";
-const SID_RE = /^[a-f0-9-]{16,64}$/i;
-
-export function getOrCreateSessionId(req: Request): { id: string; isNew: boolean } {
-  const cookie = req.headers.get("cookie") ?? "";
-  for (const part of cookie.split(";")) {
-    const [rawKey, ...rest] = part.trim().split("=");
-    if (rawKey === SID_COOKIE) {
-      const val = rest.join("=").trim();
-      if (SID_RE.test(val)) return { id: val, isNew: false };
-    }
-  }
-  return { id: randomUUID(), isNew: true };
-}
-
-export function sessionCookieHeader(req: Request, id: string): string {
-  const secure = req.headers.get("x-forwarded-proto") === "https" ? "; Secure" : "";
-  return `${SID_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax${secure}`;
-}
-
-export function clampTtsText(text: string, maxChars: number): string {
-  const trimmed = text.trim();
-  if (maxChars <= 0 || trimmed.length <= maxChars) return trimmed;
-  const slice = trimmed.slice(0, maxChars);
-  const boundary = Math.max(
-    slice.lastIndexOf(". "),
-    slice.lastIndexOf("! "),
-    slice.lastIndexOf("? "),
-    slice.lastIndexOf("। "),
-  );
-  if (boundary >= Math.floor(maxChars * 0.25)) return slice.slice(0, boundary + 1).trim();
-  const ws = slice.lastIndexOf(" ");
-  return (ws > 0 ? slice.slice(0, ws) : slice).trim();
-}
+export { clampTtsText } from "../generated/speech";
