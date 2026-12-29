@@ -12,7 +12,7 @@ const commands:string[][]=[];
 afterEach(()=>{
   globalThis.fetch=realFetch;
   commands.length=0;
-  for(const key of ["KV_REST_API_URL","KV_REST_API_TOKEN","LYCEUM_PAUSE_AI"]){
+  for(const key of ["KV_REST_API_URL","KV_REST_API_TOKEN","LYCEUM_PAUSE_AI","SARVAM_API_KEY"]){
     if(original[key]===undefined) delete process.env[key]; else process.env[key]=original[key];
   }
 });
@@ -128,5 +128,49 @@ test("provider errors release the lock without caching or leaking details", asyn
   const response = await cachedNotes(request(),"lesson","notes","Hindi",async()=>{throw Error("private")});
   expect(response.status).toBe(502);
   expect(await response.text()).not.toContain("private");
-  expect(commands[2].slice(4)).toEqual(commands[0].slice(4));
+  expect(commands[2].slice(5)).toEqual([commands[1][7]]);
+  expect(commands[3].slice(4)).toEqual(commands[0].slice(4));
+});
+
+function mockChatProvider(content: string) {
+  process.env.SARVAM_API_KEY = "mock";
+  mockQuota(1);
+  const redis = globalThis.fetch;
+  globalThis.fetch = (async (url, init) => {
+    if (String(url).startsWith("https://quota.invalid")) return redis(url, init);
+    if (String(url).endsWith("/chat/completions")) {
+      const data = {choices: [{delta: {content}}]};
+      return new Response("data: " + JSON.stringify(data) + "\n\ndata: [DONE]\n\n");
+    }
+    return new Response("Unavailable", {status: 503});
+  }) as typeof fetch;
+}
+
+test("empty spoken chat refunds both personal fields in the original bucket", async () => {
+  mockChatProvider("");
+  expect(await (await chat(request())).text()).toContain("empty reply");
+  expect(commands).toHaveLength(2);
+  expect(commands[1].slice(4)).toEqual([commands[0][4],commands[0][7],commands[0][11]]);
+});
+
+test("failed speech refunds only speech after a successful chat", async () => {
+  mockChatProvider("What did you try?");
+  const body = await (await chat(request())).text();
+  expect(body).toContain("voice-error");
+  expect(body).toContain("What did you try?");
+  expect(commands[1].slice(5)).toEqual([commands[0][11]]);
+});
+
+test("successful text chat needs no refund", async () => {
+  mockChatProvider("What did you try?");
+  expect(await (await chat(request(false))).text()).toContain("done");
+  expect(commands).toHaveLength(1);
+});
+
+test("failed transcription and replay release their personal reservations", async () => {
+  mockChatProvider("");
+  expect((await stt(request())).status).toBe(502);
+  expect(await (await speak(request())).text()).toContain("voice-error");
+  expect(commands[1].slice(5)).toEqual([commands[0][7]]);
+  expect(commands[3].slice(5)).toEqual([commands[2][7]]);
 });

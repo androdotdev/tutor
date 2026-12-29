@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     return new Response("Invalid code attachment (8,000 characters maximum)", { status: 400 });
   }
   if (!findModule(body.moduleId)) return new Response("Unknown lesson", { status: 404 });
-  const denied = body.say === true ? await guard(req, "chat", "speak") : await guard(req, "chat");
-  if (denied) return denied;
-  return ndjson(chatEvents(body));
+  const settle = body.say === true ? await guard(req, "chat", "speak") : await guard(req, "chat");
+  if (settle instanceof Response) return settle;
+  return ndjson(chatEvents(body), settle);
 }

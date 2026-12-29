@@ -1,8 +1,9 @@
-import { reserve, type LimitKind } from "./limits";
+import { reserve, type Settle, type LimitKind } from "./limits";
 
-export async function guard(req: Request, ...kinds: LimitKind[]): Promise<Response | null> {
+export async function guard(req: Request, ...kinds: LimitKind[]): Promise<Response | Settle> {
   try {
-    if (await reserve(req, kinds)) return null;
+    const settle = await reserve(req, kinds);
+    if (settle) return settle;
     return new Response("Daily quota reached. Limits reset at midnight UTC. Notes and browser tests still work.", { status: 429 });
   } catch {
     return new Response("AI features are paused. You can still read notes and run browser tests.", { status: 503 });
@@ -17,17 +18,21 @@ export type StreamEvent =
   | { type: "done" };
 
 /** Turn an async event generator into an NDJSON streaming Response. */
-export function ndjson(events: AsyncGenerator<StreamEvent>): Response {
+export function ndjson(events: AsyncGenerator<StreamEvent>, settle: Settle): Response {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(out) {
+      const delivered = new Set<LimitKind>();
       try {
         for await (const event of events) {
+          if (event.type === "done") delivered.add("chat");
+          if (event.type === "audio" && event.url) delivered.add("speak");
           out.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
         }
       } catch (err) {
         out.enqueue(encoder.encode(JSON.stringify({ type: "error", message: (err as Error).message }) + "\n"));
       } finally {
+        await settle(...delivered);
         out.close();
       }
     },

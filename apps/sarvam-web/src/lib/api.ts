@@ -145,13 +145,7 @@ export async function streamChat(
   request: ChatRequest,
   onEvent: (event: ChatEvent) => void,
 ): Promise<void> {
-  const r = await paidRequest("/api/chat", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  if (!r.ok || !r.body) throw new Error(await errorText(r));
-  for await (const event of readNdjson<ChatEvent>(r.body)) onEvent(event);
+  return streamPaid("/api/chat", request, onEvent);
 }
 
 export interface SpeakRequest {
@@ -164,13 +158,22 @@ export async function streamSpeak(
   request: SpeakRequest,
   onEvent: (event: ChatEvent) => void,
 ): Promise<void> {
-  const r = await paidRequest("/api/speak", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  if (!r.ok || !r.body) throw new Error(await errorText(r));
-  for await (const event of readNdjson<ChatEvent>(r.body)) onEvent(event);
+  return streamPaid("/api/speak", request, onEvent);
+}
+
+async function streamPaid(url: string, request: ChatRequest | SpeakRequest, onEvent: (event: ChatEvent) => void) {
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(request),
+    });
+    if (!r.ok || !r.body) throw new Error(await errorText(r));
+    for await (const event of readNdjson<ChatEvent>(r.body)) onEvent(event);
+  } finally {
+    // Refunds settle before the stream closes, after the initial headers.
+    window.dispatchEvent(new Event("lyceum:usage"));
+  }
 }
 
 async function paidRequest(url: string, init: RequestInit) {

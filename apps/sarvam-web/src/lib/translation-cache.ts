@@ -42,9 +42,14 @@ export async function cachedNotes(
 
   let result: Result | undefined;
   try {
-    const denied = await guard(req, "translate");
-    if (denied) return denied;
-    result = await generate();
+    const settle = await guard(req, "translate");
+    if (settle instanceof Response) return settle;
+    try {
+      result = await generate();
+    } catch (error) {
+      await settle();
+      throw error;
+    }
     return reply(result, false);
   } catch {
     return new Response("Notes translation failed. Please try again later.", { status: 502 });

@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (typeof body.text !== "string" || !body.text.trim()) {
     return new Response("text is required", { status: 400 });
   }
-  const denied = await guard(req, "speak");
-  if (denied) return denied;
-  return ndjson(speakEvents(body.text, parseLanguage(body.language)));
+  const settle = await guard(req, "speak");
+  if (settle instanceof Response) return settle;
+  return ndjson(speakEvents(body.text, parseLanguage(body.language)), settle);
 }

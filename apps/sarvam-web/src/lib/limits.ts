@@ -93,7 +93,20 @@ export async function readQuota(req: Request) {
   return { items, resetAt };
 }
 
-export async function reserve(req: Request, kinds: LimitKind[]): Promise<boolean> {
+// Keep shared attempts charged because providers can bill unsuccessful calls.
+// Only return unused personal reservations, against their original UTC bucket.
+const refundScript = `
+for _, field in ipairs(ARGV) do
+  if tonumber(redis.call("HGET", KEYS[1], field) or "0") > 0 then
+    redis.call("HINCRBY", KEYS[1], field, -1)
+  end
+end
+return 1
+`;
+
+export type Settle = (...delivered: LimitKind[]) => Promise<void>;
+
+export async function reserve(req: Request, kinds: LimitKind[]): Promise<Settle | null> {
   const limits = resolveLimits();
   const { key, visitor } = bucket(req);
   const fields = kinds.flatMap(kind => [
@@ -101,7 +114,20 @@ export async function reserve(req: Request, kinds: LimitKind[]): Promise<boolean
   ]);
   const result = await command(["EVAL", reserveScript, "1", key, ...fields]);
   if (result !== 0 && result !== 1) throw new Error("Invalid quota response");
-  return result === 1;
+  if (!result) return null;
+  let settled = false;
+  return async (...delivered) => {
+    if (settled) return;
+    settled = true;
+    const unused = kinds.filter(kind => !delivered.includes(kind));
+    if (!unused.length) return;
+    try {
+      await command(["EVAL", refundScript, "1", key, ...unused.map(kind => visitor + ":" + kind)]);
+    } catch {
+      // Retrying an ambiguous write could refund a different request.
+      console.warn("Could not confirm personal quota refund", unused);
+    }
+  };
 }
 
 export { clampTtsText } from "../generated/speech";

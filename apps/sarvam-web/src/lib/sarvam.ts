@@ -30,7 +30,10 @@ export async function* streamSarvamChat(
       authorization: `Bearer ${sarvamKey()}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ model: SARVAM_CHAT_MODEL, messages, max_tokens: 512, stream: true }),
+    // Reasoning shares the 512-token budget. On v2, null still enables it.
+    body: JSON.stringify({
+      model: SARVAM_CHAT_MODEL, messages, reasoning_effort: "none", max_tokens: 512, stream: true,
+    }),
     signal: signal ?? AbortSignal.timeout(32_000),
   });
   if (!res.ok || !res.body) {

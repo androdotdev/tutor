@@ -21,10 +21,11 @@ export async function POST(req: Request) {
   if (!bytes.byteLength || bytes.byteLength > 4 * 1024 * 1024) {
     return new Response("clip too large", { status: 413 });
   }
-  const denied = await guard(req, "stt");
-  if (denied) return denied;
+  const settle = await guard(req, "stt");
+  if (settle instanceof Response) return settle;
   try {
     const result = await transcribeClip(bytes, req.headers.get("content-type") ?? "audio/webm", language, keyterms);
+    if (!result.transcript.trim()) throw new Error("No speech detected");
     const headers = new Headers({
       "content-type": "text/plain; charset=utf-8",
       "x-sarvam-stt": "saaras:v4",
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     if (keyterms.length) headers.set("x-sarvam-keyterms", String(keyterms.length));
     return new Response(result.transcript, { headers });
   } catch (err) {
+    await settle();
     return new Response((err as Error).message, { status: 502 });
   }
 }
