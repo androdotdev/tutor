@@ -128,7 +128,7 @@ export default function Showreel() {
     if (film.paused) film.play().catch(() => {});
   }
 
-  return <section className="showreel" aria-label="Lyceum in 32 seconds">
+  return <section className="showreel" aria-label="Lyceum in 52 seconds">
     <div className="reel-stage" ref={stage}>
       <div className="reel-sheet">
         <video ref={video} src="/lyceum-launch.mp4" poster="/lyceum-launch-poster.jpg"
@@ -139,13 +139,13 @@ export default function Showreel() {
         </button>
       </div>
       <button className="reel-notch">
-        <Play size={14} fill="currentColor"/> Replay <span>0:32</span>
+        <Play size={14} fill="currentColor"/> Replay <span>0:52</span>
       </button>
     </div>
     <div className="reel-bar">
       {muted ? <button onClick={() => { video.current!.currentTime = 0; toggleSound(); }}>
         <Volume2/> Watch with sound
-      </button> : <span>Lyceum in 32 seconds</span>}
+      </button> : <span>Lyceum in 52 seconds</span>}
       <a href="#lesson">Explore the lesson <ArrowDown/></a>
     </div>
   </section>;

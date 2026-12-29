@@ -14,7 +14,7 @@
 
 [![Learn to code with a personal AI mentor. Watch a learner debug an Express route with Lyceum.](assets/lyceum-demo.gif)](./lyceum-launch.mp4)
 
-[Watch the 32-second showreel with sound](./lyceum-launch.mp4) · [View the poster](assets/lyceum-launch-poster.jpg)
+[Watch the 52-second showreel with sound](./lyceum-launch.mp4) · [View the poster](assets/lyceum-launch-poster.jpg)
 
 ## What a lesson feels like
 
