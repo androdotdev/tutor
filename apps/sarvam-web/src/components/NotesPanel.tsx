@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
-import { ArrowDown, BookOpen, Languages, Search, TextQuote, X } from "lucide-react";
+import { isLanguage, languages, type Language } from "../lib/languages";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, BookOpen, ChevronDown, Languages, Search, TextQuote, X } from "lucide-react";
 import { readStored, writeStored } from "../lib/storage";
 import Markdown from "./Markdown";
 
@@ -9,8 +10,9 @@ interface Props {
   markdown: string;
   loading: boolean;
   onQuote: (text: string) => void;
-  onTranslate?: () => void;
-  translateLanguage?: string;
+  onTranslate: () => void;
+  translateLanguage: Language;
+  onTargetChange: (language: Language) => void;
   translated?: boolean;
   partial?: boolean;
   translating?: boolean;
@@ -23,13 +25,18 @@ export default function NotesPanel({
   onQuote,
   playback,
   onTranslate,
+  onTargetChange,
   translateLanguage,
   translated,
   partial,
   translating,
   translateError,
 }: Props) {
-  const [size, setSize] = useState(() => Number(readStored("lyceum.notesSize")) || 16);
+  const [size, setSize] = useState(16);
+  useEffect(() => {
+    const saved = Number(readStored("lyceum.notesSize"));
+    if (saved === 18 || saved === 20) setSize(saved);
+  }, []);
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState("");
   const [hint, setHint] = useState(false);
@@ -137,31 +144,6 @@ export default function NotesPanel({
         {playback}
         {!search && (
           <>
-            {onTranslate && (
-              <button
-                type="button"
-                className="translate-notes"
-                title={
-                  translating
-                    ? "Translating notes with Sarvam Mayura…"
-                    : translated
-                      ? "Show original notes"
-                      : `Translate notes to ${translateLanguage} with Sarvam Mayura`
-                }
-                aria-label={
-                  translating
-                    ? "Translating notes"
-                    : translated
-                      ? "Show original notes"
-                      : `Translate notes to ${translateLanguage}`
-                }
-                aria-pressed={translated}
-                disabled={translating}
-                onClick={onTranslate}
-              >
-                <Languages />
-              </button>
-            )}
             <button
               title="Search notes"
               aria-label="Search notes"
@@ -194,6 +176,34 @@ export default function NotesPanel({
             </button>
           </>
         )}
+      </div>
+      <div className="notes-translation">
+        <button
+          type="button"
+          className="translate-notes"
+          disabled={loading || translating}
+          aria-label={translated ? "Show original notes" : `Translate notes to ${translateLanguage}`}
+          onClick={onTranslate}
+        >
+          <Languages />
+          {translated ? "Original" : "Translate"}
+        </button>
+        <label className="pick">
+          <select
+            aria-label="Notes translation language"
+            value={translateLanguage}
+            disabled={translating}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (isLanguage(next) && next !== "English") onTargetChange(next);
+            }}
+          >
+            {Object.keys(languages).filter(name => name !== "English").map(name =>
+              <option key={name}>{name}</option>
+            )}
+          </select>
+          <ChevronDown />
+        </label>
       </div>
       {translating && (
         <p className="translation-status" role="status">

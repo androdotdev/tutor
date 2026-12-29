@@ -3,7 +3,7 @@ import Usage from "./Usage";
 import Split from "./Split";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isLanguage, languages } from "../lib/languages";
+import { isLanguage, languages, type Language } from "../lib/languages";
 import {
   fetchExercise,
   fetchModules,
@@ -35,7 +35,7 @@ export default function Workspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [history, setHistory] = useState<HistoryTurn[]>([]);
   const [busy, setBusy] = useState(false);
-  const [say, setSay] = useState(() => readStored("lyceum.say") === "1");
+  const [say, setSay] = useState(false);
   const [banner, setBanner] = useState("");
   const [generatingId, setGeneratingId] = useState<number | null>(null);
   const [view, setView] = useState<View>("Tutor");
@@ -53,8 +53,10 @@ export default function Workspace() {
   const stickRef = useRef(true);
   const { enqueue, stop, play, playing } = useClipsPlayer();
 
-  const [locale, setLocale] = useState(() => readStored("lyceum.language") ?? "Hinglish");
+  const [locale, setLocale] = useState("Hinglish");
   const language = isLanguage(locale) ? locale : undefined;
+  const [notesTarget, setNotesTarget] = useState<Language | null>(null);
+  const target = notesTarget ?? (language && language !== "English" ? language : "Hinglish");
   const [draft, setDraft] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
 
@@ -85,7 +87,11 @@ export default function Workspace() {
     };
   }, []);
 
-  useEffect(() => writeStored("lyceum.say", say ? "1" : "0"), [say]);
+  useEffect(() => {
+    const saved = readStored("lyceum.language");
+    if (isLanguage(saved) || saved === "Default") setLocale(saved);
+    setSay(readStored("lyceum.say") === "1");
+  }, []);
 
   useEffect(() => {
     if (!moduleId) return;
@@ -231,13 +237,13 @@ export default function Workspace() {
   );
 
   const translateFromNotes = useCallback(async () => {
-    if (!moduleId || !isLanguage(locale) || locale === "English") return;
-    if (translation?.moduleId === moduleId && translation.language === locale) {
+    if (!moduleId) return;
+    if (translation?.moduleId === moduleId && translation.language === target) {
       setTranslateError("");
       setShowTranslation((current) => !current);
       return;
     }
-    const key = `${moduleId}:${locale}`;
+    const key = `${moduleId}:${target}`;
     const cached = translationCache.current.get(key);
     if (cached) {
       setTranslation(cached);
@@ -249,7 +255,7 @@ export default function Workspace() {
     setTranslating(true);
     setTranslateError("");
     try {
-      const result = await fetchNotesTranslation(moduleId, locale);
+      const result = await fetchNotesTranslation(moduleId, target);
       translationCache.current.set(key, result);
       if (request !== translationRequest.current) return;
       setTranslation(result);
@@ -259,10 +265,10 @@ export default function Workspace() {
     } finally {
       if (request === translationRequest.current) setTranslating(false);
     }
-  }, [moduleId, locale, translation]);
+  }, [moduleId, target, translation]);
 
   const translatedNotes =
-    showTranslation && translation?.moduleId === moduleId && translation.language === locale
+    showTranslation && translation?.moduleId === moduleId && translation.language === target
       ? translation.markdown
       : null;
 
@@ -305,6 +311,7 @@ export default function Workspace() {
             checked={say}
             onChange={(e) => {
               setSay(e.target.checked);
+              writeStored("lyceum.say", e.target.checked ? "1" : "0");
               if (!e.target.checked) stop();
             }}
           />
@@ -325,8 +332,13 @@ export default function Workspace() {
           loading={!notes}
           onQuote={insert}
           playback={view === "Notes" ? stopControl : null}
-          onTranslate={isLanguage(locale) && locale !== "English" ? translateFromNotes : undefined}
-          translateLanguage={isLanguage(locale) && locale !== "English" ? locale : undefined}
+          onTranslate={translateFromNotes}
+          translateLanguage={target}
+          onTargetChange={(next) => {
+            setNotesTarget(next);
+            setShowTranslation(false);
+            setTranslateError("");
+          }}
           translated={translatedNotes !== null}
           partial={translation?.partial}
           translating={translating}
@@ -362,6 +374,7 @@ export default function Workspace() {
                   translationRequest.current++;
                   setTranslating(false);
                   setLocale(e.target.value);
+                  setNotesTarget(null);
                   writeStored("lyceum.language", e.target.value);
                   setShowTranslation(false);
                   setTranslateError("");

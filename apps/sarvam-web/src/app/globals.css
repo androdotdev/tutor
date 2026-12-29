@@ -306,6 +306,29 @@ nav button[aria-pressed="true"] {
   color: var(--accent);
   background: #d3e1d5;
 }
+.notes-translation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px clamp(6px, 4cqi, 18px);
+  border-bottom: 1px solid var(--line);
+  color: var(--accent);
+}
+.notes-translation .translate-notes {
+  color: var(--accent);
+  font-weight: 600;
+  padding-inline: 4px;
+}
+.notes-translation .pick select {
+  padding: 6px 23px 6px 5px;
+}
+@container (max-width: 250px) {
+  .notes-translation .translate-notes svg,
+  .notes .panel-head b {
+    display: none;
+  }
+  .notes .panel-head { justify-content: space-between; }
+}
 .translation-status {
   padding: 7px 24px;
   border-bottom: 1px solid var(--line);
