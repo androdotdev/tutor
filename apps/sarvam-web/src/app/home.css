@@ -92,3 +92,40 @@ body:has(.film[open]) {overflow:hidden}
   .home .actions {gap:13px}
 }
 @media(max-height:670px){.home .dismiss {bottom:auto;top:6px;right:6px}}
+
+.mentor-motion {
+  position: absolute;
+  right: 4%;
+  bottom: 2%;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: #f8f4e9;
+  color: var(--ink);
+}
+.mentor-motion:enabled:hover { background: #e1eddf; color: #0b6155; }
+.mentor-motion svg { display: block; width: 17px; height: 17px; fill: currentColor; }
+.mentor-motion span span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mentor-motion .play, [data-motion="off"] .pause { display: none; }
+[data-motion="off"] .play { display: block; }
+@media (prefers-reduced-motion: reduce) {
+  :not([data-motion]) > .mentor-motion .play { display: block; }
+  :not([data-motion]) > .mentor-motion .pause { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .miniature picture img { animation: mentor-float 4.7s ease-in-out infinite; }
+  .miniature[data-motion="off"] picture img { animation-play-state: paused; }
+  #how:focus-visible article img, #how article:is(:hover, :active) img { animation: clay-spin 720ms ease-in-out; }
+}
+@keyframes mentor-float {
+  50% { transform: translateY(-1.3%); }
+}
+@keyframes clay-spin {
+  0% { transform: perspective(320px) rotateY(0); }
+  48% { transform: perspective(320px) translateY(-8px) rotateY(180deg) scale(1.08); }
+  100% { transform: perspective(320px) rotateY(360deg); }
+}

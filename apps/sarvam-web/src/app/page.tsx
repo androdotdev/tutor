@@ -1,3 +1,4 @@
+import Mentor from "../components/Mentor";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, AudioLines } from "lucide-react";
 import Showreel from "../components/Showreel";
@@ -29,13 +30,9 @@ export default function Home() {
         </div>
         <p className="fine">No sign-up needed · Daily limits on chat and voice</p>
       </div>
-      <picture className="miniature">
-        <source media="(prefers-reduced-motion: no-preference)" srcSet="/clay/hello.webp" />
-        <img src="/clay/mentor.webp" width="1200" height="1104" fetchPriority="high"
-          alt="Lyceum’s clay mentor waving at a laptop beside a microphone and a stack of books" />
-      </picture>
+      <Mentor />
     </section>
-    <section id="how" aria-label="How it works">
+    <section id="how" tabIndex={-1} aria-label="How it works">
       {steps.map(([asset, title, description]) => <article key={asset}>
         <img width="80" height="80" src={`/clay/${asset}.webp`} alt="" />
         <div><h2>{title}</h2><p>{description}</p></div>

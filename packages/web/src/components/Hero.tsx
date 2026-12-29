@@ -1,9 +1,11 @@
-import { ArrowDown, ArrowUpRight, Terminal } from "lucide-react";
+import { useState } from "react";
+import { ArrowDown, ArrowUpRight, Terminal, Play, Pause } from "lucide-react";
 import { CopyCommand } from "./Start";
 import terminal from "../art/terminal.webp";
 import typing from "../art/typing.webp";
 
 export default function Hero() {
+  const [playing, setPlaying] = useState<boolean | null>(null);
   return (
     <section className="wrap hero">
       <div className="intro">
@@ -23,10 +25,17 @@ export default function Hero() {
           </a>
         </div>
       </div>
-      <picture className="art">
-        <source srcSet={typing} media="(prefers-reduced-motion: no-preference)" />
-        <img src={terminal} width="1280" height="1144" alt="Lyceum’s clay mentor with a teal computer and a passing checkmark" />
-      </picture>
+      <div data-motion={playing === null ? undefined : playing ? "on" : "off"} className="art">
+        <picture>
+          <source srcSet={typing} media={playing === null ? "(prefers-reduced-motion: no-preference)" : playing ? "all" : "not all"} />
+          <img src={terminal} width="1280" height="1144" alt="Lyceum’s clay mentor with a teal computer and a passing checkmark" />
+        </picture>
+        <button type="button" className="mentor-motion"
+          onClick={() => setPlaying(current => current === null ? matchMedia("(prefers-reduced-motion: reduce)").matches : !current)}>
+          <span className="pause"><Pause aria-hidden="true" /><span>Pause mentor animation</span></span>
+          <span className="play"><Play aria-hidden="true" /><span>Play mentor animation</span></span>
+        </button>
+      </div>
     </section>
   );
 }

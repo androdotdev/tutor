@@ -4,7 +4,7 @@ import pass from "../art/pass.webp";
 
 export default function Features() {
   return (
-    <section id="how" className="wrap block">
+    <section id="how" tabIndex={-1} className="wrap block">
       <div className="eyebrow">How it works</div>
       <h2>From a question to working code.</h2>
       <div className="columns">
