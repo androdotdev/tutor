@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { readQuota } from "../lib/limits";
 
 type Quota = Awaited<ReturnType<typeof readQuota>>;
-const labels = { chat: "Tutor messages", stt: "Voice inputs", speak: "Spoken replies" };
+const labels = { chat: "Tutor messages", stt: "Voice inputs", speak: "Spoken replies", translate: "Notes translations" };
 
 export default function Usage({ busy, modules }: { busy: boolean; modules: { id: string }[] }) {
   function reset() {

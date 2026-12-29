@@ -18,6 +18,13 @@ export interface ModuleExercise {
   tests: string;
 }
 
+export interface NotesTranslation {
+  partial: boolean;
+  moduleId: string;
+  language: Language;
+  markdown: string;
+}
+
 export type ChatEvent =
   | { type: "text"; text: string }
   | { type: "audio"; url: string }
@@ -46,6 +53,16 @@ export async function fetchExercise(id: string): Promise<ModuleExercise> {
   const r = await fetch(`/api/modules/${encodeURIComponent(id)}/exercise`);
   if (!r.ok) throw new Error(await errorText(r));
   return (await r.json()) as ModuleExercise;
+}
+
+export async function fetchNotesTranslation(id: string, language: Language): Promise<NotesTranslation> {
+  const r = await paidRequest("/api/translate", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ moduleId: id, language }),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return (await r.json()) as NotesTranslation;
 }
 
 export interface TranscriptionMeta {
@@ -160,7 +177,7 @@ async function paidRequest(url: string, init: RequestInit) {
   try {
     return await fetch(url, init);
   } finally {
-    // All three endpoints reserve their quota before sending response headers.
+    // Paid endpoints reserve their quota before sending response headers.
     window.dispatchEvent(new Event("lyceum:usage"));
   }
 }

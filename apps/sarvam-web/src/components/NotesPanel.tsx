@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ArrowDown, BookOpen, Search, TextQuote, X } from "lucide-react";
+import { ArrowDown, BookOpen, Languages, Search, TextQuote, X } from "lucide-react";
 import { readStored, writeStored } from "../lib/storage";
 import Markdown from "./Markdown";
 
@@ -9,8 +9,26 @@ interface Props {
   markdown: string;
   loading: boolean;
   onQuote: (text: string) => void;
+  onTranslate?: () => void;
+  translateLanguage?: string;
+  translated?: boolean;
+  partial?: boolean;
+  translating?: boolean;
+  translateError?: string;
 }
-export default function NotesPanel({ title, markdown, loading, onQuote, playback }: Props) {
+export default function NotesPanel({
+  title,
+  markdown,
+  loading,
+  onQuote,
+  playback,
+  onTranslate,
+  translateLanguage,
+  translated,
+  partial,
+  translating,
+  translateError,
+}: Props) {
   const [size, setSize] = useState(() => Number(readStored("lyceum.notesSize")) || 16);
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState("");
@@ -119,6 +137,31 @@ export default function NotesPanel({ title, markdown, loading, onQuote, playback
         {playback}
         {!search && (
           <>
+            {onTranslate && (
+              <button
+                type="button"
+                className="translate-notes"
+                title={
+                  translating
+                    ? "Translating notes with Sarvam Mayura…"
+                    : translated
+                      ? "Show original notes"
+                      : `Translate notes to ${translateLanguage} with Sarvam Mayura`
+                }
+                aria-label={
+                  translating
+                    ? "Translating notes"
+                    : translated
+                      ? "Show original notes"
+                      : `Translate notes to ${translateLanguage}`
+                }
+                aria-pressed={translated}
+                disabled={translating}
+                onClick={onTranslate}
+              >
+                <Languages />
+              </button>
+            )}
             <button
               title="Search notes"
               aria-label="Search notes"
@@ -152,6 +195,21 @@ export default function NotesPanel({ title, markdown, loading, onQuote, playback
           </>
         )}
       </div>
+      {translating && (
+        <p className="translation-status" role="status">
+          Translating notes into {translateLanguage} with Sarvam Mayura…
+        </p>
+      )}
+      {!translating && translateError && (
+        <p className="translation-status error" role="alert">
+          {translateError}
+        </p>
+      )}
+      {!translating && !translateError && translated && (
+        <p className="translation-status" role="status">
+          Translated into {translateLanguage} by Sarvam Mayura{partial && ". Some sections remain in English to preserve formatting."}
+        </p>
+      )}
       <div ref={article} className="notes-body" style={{ fontSize: size }}>
         {loading ? (
           <p>Loading notes…</p>

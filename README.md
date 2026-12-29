@@ -10,7 +10,7 @@
 
 ## Demo
 
-[**Start the interactive Express.js lesson**](https://sarvam-web.vercel.app/learn) in your browser without installing anything or signing up. Ask for a hint in Hinglish, edit the starter code, and run the tests. The demo includes one lesson with daily limits on chat and voice. [Run Lyceum locally](#quickstart) to create your own courses.
+[**Start the interactive Express.js lesson**](https://sarvam-web.vercel.app/learn) in your browser without installing anything or signing up. Ask for a hint in Hinglish, edit the starter code, and run the tests. The demo includes one lesson with daily limits on chat and voice. The hosted app uses Sarvam 105B for tutoring, Saaras v4 for voice input, Bulbul v4 Flash for spoken hints and Mayura for translating lesson notes into your chosen language. [Run Lyceum locally](#quickstart) to create your own courses.
 
 [![Learn to code with a personal AI mentor. Watch a learner debug an Express route with Lyceum.](assets/lyceum-demo.gif)](./lyceum-launch.mp4)
 

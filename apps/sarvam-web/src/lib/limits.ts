@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export type LimitKind = "stt" | "chat" | "speak";
+export type LimitKind = "stt" | "chat" | "speak" | "translate";
 
 export interface RateLimits {
   perIp: Record<LimitKind, number>;
@@ -9,8 +9,8 @@ export interface RateLimits {
 }
 
 export const DEFAULT_LIMITS: RateLimits = {
-  perIp: { stt: 8, chat: 12, speak: 12 },
-  global: { stt: 100, chat: 150, speak: 150 },
+  perIp: { stt: 8, chat: 12, speak: 12, translate: 4 },
+  global: { stt: 100, chat: 150, speak: 150, translate: 40 },
   ttsMaxChars: 500,
 };
 
@@ -25,11 +25,13 @@ export function resolveLimits(): RateLimits {
       stt: positiveInt(process.env.LYCEUM_LIMIT_STT, DEFAULT_LIMITS.perIp.stt),
       chat: positiveInt(process.env.LYCEUM_LIMIT_CHAT, DEFAULT_LIMITS.perIp.chat),
       speak: positiveInt(process.env.LYCEUM_LIMIT_SPEAK, DEFAULT_LIMITS.perIp.speak),
+      translate: positiveInt(process.env.LYCEUM_LIMIT_TRANSLATE, DEFAULT_LIMITS.perIp.translate),
     },
     global: {
       stt: positiveInt(process.env.LYCEUM_GLOBAL_LIMIT_STT, DEFAULT_LIMITS.global.stt),
       chat: positiveInt(process.env.LYCEUM_GLOBAL_LIMIT_CHAT, DEFAULT_LIMITS.global.chat),
       speak: positiveInt(process.env.LYCEUM_GLOBAL_LIMIT_SPEAK, DEFAULT_LIMITS.global.speak),
+      translate: positiveInt(process.env.LYCEUM_GLOBAL_LIMIT_TRANSLATE, DEFAULT_LIMITS.global.translate),
     },
     ttsMaxChars: positiveInt(process.env.LYCEUM_TTS_MAX_CHARS, DEFAULT_LIMITS.ttsMaxChars),
   };
@@ -57,7 +59,7 @@ function bucket(req: Request) {
   return { key: "lyceum:quota:" + day, visitor, resetAt: Date.parse(day) + 86400000 };
 }
 
-async function command(args: string[]): Promise<unknown> {
+export async function command(args: string[]): Promise<unknown> {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url?.startsWith("https://") || !token || process.env.LYCEUM_PAUSE_AI === "1") {
@@ -69,12 +71,13 @@ async function command(args: string[]): Promise<unknown> {
     body: JSON.stringify(args),
   });
   if (!response.ok) throw new Error("Quota store unavailable");
-  const { result } = await response.json();
+  const { result, error } = await response.json();
+  if (error || result === undefined) throw new Error("Invalid store response");
   return result;
 }
 
 export async function readQuota(req: Request) {
-  const kinds: LimitKind[] = ["chat", "stt", "speak"];
+  const kinds: LimitKind[] = ["chat", "stt", "speak", "translate"];
   const { key, visitor, resetAt } = bucket(req);
   const fields = kinds.flatMap(kind => [kind, visitor + ":" + kind]);
   const result = await command(["HMGET", key, ...fields]);

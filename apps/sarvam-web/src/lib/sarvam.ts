@@ -5,7 +5,7 @@ import { clampTtsText } from "./limits";
 
 export const SARVAM_CHAT_URL = "https://api.sarvam.ai/v2/chat/completions";
 export const SARVAM_CHAT_MODEL = "sarvam-105b";
-export const SARVAM_TTS_MODEL = "bulbul:v3";
+export const SARVAM_TTS_MODEL = "bulbul:v4-flash";
 export const SARVAM_STT_MODEL = "saaras:v4";
 
 export interface ChatTurn {

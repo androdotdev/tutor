@@ -29,7 +29,7 @@ export default function Home(){
     </section>
     <footer>
       <p>Want to build your own courses? <a href="https://github.com/androdotdev/tutor#quickstart">Run Lyceum locally <ArrowUpRight/></a></p>
-      <p>Powered by Sarvam 105B, Saaras and Bulbul</p>
+      <p>Powered by Sarvam 105B, Saaras, Bulbul v4 Flash and Mayura</p>
     </footer>
   </main>;
 }

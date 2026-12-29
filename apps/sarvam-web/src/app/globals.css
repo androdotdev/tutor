@@ -302,6 +302,21 @@ nav button[aria-pressed="true"] {
 .panel-head b svg {
   color: var(--accent);
 }
+.panel-head button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #d3e1d5;
+}
+.translation-status {
+  padding: 7px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sage);
+  color: #10564e;
+  font-size: 12px;
+}
+.translation-status.error {
+  background: #f5eae0;
+  color: var(--error);
+}
 .language {
   background: var(--sage);
   color: #10564e;
@@ -678,6 +693,9 @@ textarea::placeholder {
   .notes-body,
   .thread {
     padding: 20px;
+  }
+  .translation-status {
+    padding: 6px 12px;
   }
   footer {
     padding: 5px 12px 12px;

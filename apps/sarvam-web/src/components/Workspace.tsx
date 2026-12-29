@@ -8,6 +8,8 @@ import {
   fetchExercise,
   fetchModules,
   fetchNotes,
+  fetchNotesTranslation,
+  type NotesTranslation,
   streamChat,
   streamSpeak,
   type ModuleExercise,
@@ -39,6 +41,12 @@ export default function Workspace() {
   const [view, setView] = useState<View>("Tutor");
   const [attachment, setAttachment] = useState("");
   const [testOutput, setTestOutput] = useState("");
+  const [translation, setTranslation] = useState<NotesTranslation | null>(null);
+  const [showTranslation, setShowTranslation] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState("");
+  const translationCache = useRef(new Map<string, NotesTranslation>());
+  const translationRequest = useRef(0);
 
   const nextId = useRef(1);
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -88,6 +96,11 @@ export default function Workspace() {
     setExercise(null);
     setAttachment("");
     setTestOutput("");
+    translationRequest.current++;
+    setTranslation(null);
+    setShowTranslation(false);
+    setTranslating(false);
+    setTranslateError("");
     setMessages([]);
     setHistory([]);
     setBanner("");
@@ -217,6 +230,42 @@ export default function Workspace() {
     [moduleId, language, play, stop, enqueue, patchMessage],
   );
 
+  const translateFromNotes = useCallback(async () => {
+    if (!moduleId || !isLanguage(locale) || locale === "English") return;
+    if (translation?.moduleId === moduleId && translation.language === locale) {
+      setTranslateError("");
+      setShowTranslation((current) => !current);
+      return;
+    }
+    const key = `${moduleId}:${locale}`;
+    const cached = translationCache.current.get(key);
+    if (cached) {
+      setTranslation(cached);
+      setShowTranslation(true);
+      setTranslateError("");
+      return;
+    }
+    const request = ++translationRequest.current;
+    setTranslating(true);
+    setTranslateError("");
+    try {
+      const result = await fetchNotesTranslation(moduleId, locale);
+      translationCache.current.set(key, result);
+      if (request !== translationRequest.current) return;
+      setTranslation(result);
+      setShowTranslation(true);
+    } catch (err) {
+      if (request === translationRequest.current) setTranslateError((err as Error).message);
+    } finally {
+      if (request === translationRequest.current) setTranslating(false);
+    }
+  }, [moduleId, locale, translation]);
+
+  const translatedNotes =
+    showTranslation && translation?.moduleId === moduleId && translation.language === locale
+      ? translation.markdown
+      : null;
+
   const stopControl = playing && (
     <button className="stop-audio" onClick={stop} aria-label="Stop audio" title="Stop audio">
       <span>Stop audio</span>
@@ -272,10 +321,16 @@ export default function Workspace() {
       <Split view={view}>
         <NotesPanel
           title={activeTitle}
-          markdown={notes?.markdown ?? ""}
+          markdown={translatedNotes ?? notes?.markdown ?? ""}
           loading={!notes}
           onQuote={insert}
           playback={view === "Notes" ? stopControl : null}
+          onTranslate={isLanguage(locale) && locale !== "English" ? translateFromNotes : undefined}
+          translateLanguage={isLanguage(locale) && locale !== "English" ? locale : undefined}
+          translated={translatedNotes !== null}
+          partial={translation?.partial}
+          translating={translating}
+          translateError={translateError}
         />
         <ExercisePanel
           moduleId={moduleId}
@@ -304,8 +359,12 @@ export default function Workspace() {
                 disabled={busy || generatingId !== null}
                 onChange={(e) => {
                   stop();
+                  translationRequest.current++;
+                  setTranslating(false);
                   setLocale(e.target.value);
                   writeStored("lyceum.language", e.target.value);
+                  setShowTranslation(false);
+                  setTranslateError("");
                   setMessages((prev) => prev.map((m) => ({ ...m, clips: [], voiceError: undefined })));
                 }}
               >
