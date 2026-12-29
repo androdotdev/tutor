@@ -1,4 +1,6 @@
-import { BookOpen, MessagesSquare, FlaskConical } from "lucide-react";
+import bulb from "../art/bulb.webp";
+import mic from "../art/mic.webp";
+import pass from "../art/pass.webp";
 
 export default function Features() {
   return (
@@ -7,7 +9,7 @@ export default function Features() {
       <h2>From a question to working code.</h2>
       <div className="columns">
         <article>
-          <BookOpen />
+          <img src={bulb} width="74" height="74" alt="" />
           <h3>Choose your topic</h3>
           <p>
             Tell Lyceum what you want to learn. It asks about your experience
@@ -15,7 +17,7 @@ export default function Features() {
           </p>
         </article>
         <article>
-          <MessagesSquare />
+          <img src={mic} width="74" height="74" alt="" />
           <h3>Talk it through</h3>
           <p>
             Type or ask in Hinglish. Sarvam Saaras transcribes your question and
@@ -23,7 +25,7 @@ export default function Features() {
           </p>
         </article>
         <article>
-          <FlaskConical />
+          <img src={pass} width="74" height="74" alt="" />
           <h3>Check your prediction</h3>
           <p>
             Edit the exercise in your own editor. Ask the tutor to run the

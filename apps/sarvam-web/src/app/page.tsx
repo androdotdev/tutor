@@ -1,35 +1,49 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, AudioLines, Braces, FlaskConical } from "lucide-react";
-import TutorModel from "../components/TutorModel";
+import { ArrowRight, ArrowUpRight, AudioLines } from "lucide-react";
 import Showreel from "../components/Showreel";
 import "./home.css";
 
-export default function Home(){
+const repo = "https://github.com/androdotdev/tutor";
+const steps = [
+  ["mic", "Ask out loud", "Speak in Hinglish or type your question. Hear a hint from your mentor."],
+  ["bulb", "Make a prediction", "What will your code do? Write down your guess before running the tests."],
+  ["pass", "Test your idea", "Edit the code in your browser. Run the tests and talk through what changed."],
+];
+
+export default function Home() {
   return <main className="home">
     <nav aria-label="Main">
-      <a className="brand" href="/"><img src="/lyceum.svg" width="46" height="46" alt="" />lyceum</a>
-      <a href="https://github.com/androdotdev/tutor">GitHub <ArrowUpRight/></a>
+      <Link className="brand" href="/"><img src="/lyceum.svg" width="44" height="44" alt="" />lyceum</Link>
+      <a href="#how">How it works</a>
+      <a href={repo}>GitHub <ArrowUpRight/></a>
       <Link href="/learn">Try demo <ArrowRight/></Link>
     </nav>
-    <Showreel/>
-    <section className="intro" id="lesson">
-      <div>
-        <p className="eyebrow"><AudioLines/> Interactive demo · Express.js</p>
-        <h1>Learn to code<br/><em>out loud.</em></h1>
-        <p className="pitch">Try one Express.js lesson with Lyceum, a voice tutor for coding. Ask in Hinglish, predict what your code will do, then run the tests.</p>
-        <Link className="start" href="/learn">Start the demo <ArrowRight/></Link>
-        <p className="fine">No signup · Daily limits on chat and voice</p>
+    <section className="intro" aria-labelledby="headline">
+      <div className="copy">
+        <p className="eyebrow"><AudioLines/> Interactive Express.js demo</p>
+        <h1 id="headline">Learn to code<br/>with a personal<br/><em>AI mentor.</em></h1>
+        <p className="pitch">Talk through a bug in Hinglish, get a hint, and fix it yourself in a hands-on Express.js lesson.</p>
+        <div className="actions">
+          <Link className="start" href="/learn">Start the demo <ArrowRight/></Link>
+          <Showreel/>
+        </div>
+        <p className="fine">No sign-up needed · Daily limits on chat and voice</p>
       </div>
-      <TutorModel/>
+      <picture className="miniature">
+        <source media="(prefers-reduced-motion: no-preference)" srcSet="/clay/hello.webp" />
+        <img src="/clay/mentor.webp" width="1200" height="1104" fetchPriority="high"
+          alt="Lyceum’s clay mentor waving at a laptop beside a microphone and a stack of books" />
+      </picture>
     </section>
-    <section className="steps" aria-label="How it works">
-      <article><AudioLines/><h2>Ask in your own words</h2><p>Speak or type a question. Get a hint you can try right away.</p></article>
-      <article><Braces/><h2>Make a prediction</h2><p>What will your function return? Explain your guess, then edit the exercise.</p></article>
-      <article><FlaskConical/><h2>Test your idea</h2><p>Run the tests in your browser. Share a failure with the tutor to work through it.</p></article>
+    <section id="how" aria-label="How it works">
+      {steps.map(([asset, title, description]) => <article key={asset}>
+        <img width="80" height="80" src={`/clay/${asset}.webp`} alt="" />
+        <div><h2>{title}</h2><p>{description}</p></div>
+      </article>)}
     </section>
     <footer>
-      <p>Want to build your own courses? <a href="https://github.com/androdotdev/tutor#quickstart">Run Lyceum locally <ArrowUpRight/></a></p>
-      <p>Powered by Sarvam 105B, Saaras, Bulbul v4 Flash and Mayura</p>
+      <a href={repo+"#quickstart"}>Build your own course locally <ArrowUpRight/></a>
+      <p>Powered by Sarvam 105B, Saaras, Bulbul and Mayura</p>
     </footer>
   </main>;
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { ArrowUpRight, RotateCcw } from "lucide-react";
 import mascot from "../../../../assets/lyceum.svg";
 
 const hints = {
@@ -19,6 +19,9 @@ export default function Exercise() {
           <p>
             Your app starts, but a test for a POST route fails. It expected one route registration and found zero.
           </p>
+          <a className="full-lesson" href="https://sarvam-web.vercel.app/learn">
+            Open the full exercise <ArrowUpRight />
+          </a>
         </div>
         <div className="interaction">
           <div className="prompt">

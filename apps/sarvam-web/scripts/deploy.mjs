@@ -13,7 +13,9 @@ const stage = join(root, "apps", "sarvam-web");
 // Only tracked app sources and the exact generated build inputs may leave this machine.
 const inputs = [
   "package.json", "tsconfig.json", "next.config.mjs", "vercel.json", "scripts/prepare.mjs",
-  "public/inter.woff2", "public/lyceum.svg", "public/tutor.webp",
+  "public/inter.woff2", "public/lyceum.svg", "public/clay/mentor.webp", "public/clay/hello.webp",
+  "public/clay/mic.webp", "public/clay/bulb.webp", "public/clay/pass.webp",
+  "public/clay/mentor-InstrumentSerif-Italic.ttf", "public/clay/mentor-OFL.txt",
   "public/lyceum-launch.mp4", "public/lyceum-launch-poster.jpg",
   ...["demo-course.json", "keyterms.ts", "languages.ts", "markdown.ts", "speak.ts", "speech.ts", "transcribe.ts"]
     .map(file => "src/generated/" + file),
