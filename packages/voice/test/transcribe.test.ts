@@ -102,9 +102,9 @@ describe("transcribeAudio", () => {
       model: "saaras:v4",
       mode: "codemix",
       languageCode: "hi-IN",
-      keyterms: ["Sarvam", "Saaras"],
+      keyterms: ["Sarvam", "app.get(path, handler)", "a;b", "Saaras"],
       filename: "voice.mp3",
-      mimeType: "audio/mpeg",
+      mimeType: "audio/mpeg; codecs=mp3",
       fetchImpl: mockFetch({ transcript: "नमस्ते" }, capture),
     });
     const form = capture.init?.body as FormData;

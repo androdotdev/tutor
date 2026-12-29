@@ -96,7 +96,7 @@ export async function transcribeAudio(
   }
 
   const filename = opts.filename?.trim() || "audio.wav";
-  const mimeType = opts.mimeType?.trim() || audioMimeType(filename);
+  const mimeType = opts.mimeType?.split(";", 1)[0]?.trim() || audioMimeType(filename);
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array(audio)], { type: mimeType }), filename);
   form.append("model", resolveModel(opts));
@@ -104,7 +104,9 @@ export async function transcribeAudio(
   if (mode) form.append("mode", mode);
   const languageCode = resolveLanguage(opts);
   if (languageCode) form.append("language_code", languageCode);
-  if (opts.keyterms?.length) form.append("keyterms", JSON.stringify(opts.keyterms));
+  // Saaras requires one JSON array, but rejects separators inside individual terms.
+  const keyterms = opts.keyterms?.map(term => term.trim()).filter(term => term && !/[,;]/.test(term));
+  if (keyterms?.length) form.append("keyterms", JSON.stringify(keyterms));
 
   const fetchImpl = opts.fetchImpl ?? fetch;
   const timeoutMs = Math.max(1_000, opts.timeoutMs ?? 60_000);
@@ -161,6 +163,6 @@ export async function transcribeFile(
   return transcribeAudio(audio, {
     ...opts,
     filename,
-    mimeType: opts.mimeType?.trim() || audioMimeType(filename),
+    mimeType: opts.mimeType?.split(";", 1)[0]?.trim() || audioMimeType(filename),
   });
 }
